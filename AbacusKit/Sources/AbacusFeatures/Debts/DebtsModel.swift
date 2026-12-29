@@ -12,6 +12,9 @@ public struct DebtsDependencies: Sendable {
   public var converter: @Sendable () async -> any CurrencyConverter
   public var today: @Sendable () -> Day
   public var format: ManageFormat
+  /// Asks for the official rates of these days (`RateRefresher.ensureRates(for:)`); `converter()`
+  /// answers with them afterwards. Nil: the rates known already.
+  public var requestRates: (@Sendable ([Day]) async -> Void)?
 
   public init(
     debts: any DebtRepository, accounts: any AccountRepository,
@@ -29,10 +32,12 @@ public struct DebtsDependencies: Sendable {
     database: any DatabaseWriter, refresher: RateRefresher, format: ManageFormat = ManageFormat()
   ) -> DebtsDependencies {
     let calendar = format.calendar
-    return DebtsDependencies(
+    var dependencies = DebtsDependencies(
       debts: SQLiteDebtRepository(database: database, calendar: calendar),
       accounts: SQLiteAccountRepository(database: database, calendar: calendar),
       converter: { await refresher.snapshot.table }, today: { Day(Date(), calendar: calendar) }, format: format)
+    dependencies.requestRates = { days in await refresher.ensureRates(for: days) }
+    return dependencies
   }
 
   /// `PreviewData` plus `DebtSample` in memory.
@@ -80,6 +85,8 @@ public final class DebtsModel {
 
   public var debtDraft: DebtDraft?
   public var recordDraft: RecordDraft?
+  /// The open "Connect payback" window; nil when closed.
+  public var connection: DebtConnectionModel?
 
   @ObservationIgnored public let dependencies: DebtsDependencies
   /// Observed: the converted totals follow a rate refresh (R-DEBT-15).
@@ -113,10 +120,12 @@ public final class DebtsModel {
   private var derived: Derived = Derived(
     summary: Calc.debtSummary(.empty, currency: .UAH, converter: NoRates()))
   @ObservationIgnored private var accountBalanceCache: [Debt.ID: [DebtAccountBalance]] = [:]
+  @ObservationIgnored private var movementCache: [Debt.ID: [DebtMovement]] = [:]
 
   private func recompute() {
     let calendar = format.calendar
     accountBalanceCache = [:]
+    movementCache = [:]
     derived = Derived(
       balances: Calc.debtBalances(book, calendar: calendar),
       summary: Calc.debtSummary(book, currency: displayCurrency, converter: converter, calendar: calendar),
@@ -329,6 +338,16 @@ public final class DebtsModel {
     if let cached = accountBalanceCache[debtID] { return cached }
     let computed = Calc.debtAccountBalances(book, debtID: debtID, calendar: format.calendar)
     accountBalanceCache[debtID] = computed
+    return computed
+  }
+
+  /// The debt's transactions with their open amounts (R-DEBT-26), replayed once per load.
+  func movements(of debtID: Debt.ID) -> [DebtMovement] {
+    // Reads `book`, so a view that got the cached value still follows the next load.
+    let book = self.book
+    if let cached = movementCache[debtID] { return cached }
+    let computed = Calc.debtMovements(book, debtID: debtID, calendar: format.calendar)
+    movementCache[debtID] = computed
     return computed
   }
 
@@ -856,6 +875,16 @@ public final class DebtsModel {
     if people.isEmpty || !people.contains(where: { $0.id == debt.personKey }) {
       filter = settled ? .settled : .active
       selectedPerson = debt.personKey
+    }
+  }
+
+  /// "Disconnect" (R-DEBT-27, D77). A settled debt that opened again is followed to Active.
+  public func disconnect(_ id: DebtSettlement.ID) async {
+    let person = selectedPerson
+    await perform { try await self.dependencies.debts.deleteSettlement(id) }
+    if let debt = book.debts.first(where: { $0.personKey == person }), !debt.isSettled, filter == .settled {
+      filter = .active
+      selectedPerson = person
     }
   }
 

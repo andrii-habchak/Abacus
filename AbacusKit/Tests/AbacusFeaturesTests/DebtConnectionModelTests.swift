@@ -12,6 +12,7 @@ import Testing
 @Suite("Debt connection draft (N11a)")
 struct DebtConnectionModelTests {
   static let day = Day("2026-09-10")!
+  static let format = ManageFormat(locale: Locale(identifier: "en_US"), calendar: .current)
 
   /// A new debt: 1000, 800 and 200 PLN lent, 430 EUR paid back at `rate`.
   static func tab(rate: String? = "4.60") async throws -> (tab: DebtsModel, debt: Debt) {
@@ -39,7 +40,7 @@ struct DebtConnectionModelTests {
     let model = DebtsModel(
       dependencies: DebtsDependencies(
         debts: debts, accounts: SQLiteAccountRepository(database: database), converter: { table },
-        today: { PreviewData.today }))
+        today: { PreviewData.today }, format: format))
     await model.load()
     return (model, debt)
   }
@@ -52,17 +53,16 @@ struct DebtConnectionModelTests {
     await draft.load()
     #expect(draft.perspective == .iLent)
     #expect(draft.loans.map(\.title) == ["Loan 3", "Loan 2", "Loan 1"] && draft.paybacks.map(\.title) == ["Payback"])
-    #expect(draft.differenceText == nil && !draft.canSave)
+    #expect(draft.comparison == nil && !draft.canSave)
     draft.toggle(draft.paybacks[0].id)
     draft.suggestLoans()
     #expect(draft.loans.allSatisfy { $0.isSelected })
-    let format = ManageFormat()
-    let gap = format.money(Money(minorUnits: 22_00, currency: .PLN))
-    #expect(draft.differenceText == "The loans are \(gap) more than the paybacks (rate of \(format.day(Self.day))).")
+    #expect(draft.comparison?.text == "2,000.00 PLN lent · 430.00 EUR back = 1,978.00 PLN at 4.60")
+    #expect(draft.comparison?.verdictText == "22.00 PLN short" && draft.comparison?.verdict == .short)
     // The user decides each time; a new selection asks again.
     #expect(draft.offeredModes == [.fullyPaidBack, .keepRestOpen] && !draft.canSave)
     draft.mode = .keepRestOpen
-    #expect(draft.canSave && draft.loans[0].closesText?.contains(gap) == true)
+    #expect(draft.canSave && draft.loans[0].restText == "22.00 PLN stays open")
     draft.toggle(draft.loans[0].id)
     #expect(draft.mode == nil && !draft.canSave)
     draft.toggle(draft.loans[0].id)
@@ -90,7 +90,8 @@ struct DebtConnectionModelTests {
     await draft.load()
     for row in draft.loans + draft.paybacks { draft.toggle(row.id) }
     #expect(draft.offeredModes == [.fullyPaidBack] && !draft.canSave)
-    #expect(draft.differenceText?.hasPrefix("No rate for EUR → PLN") == true)
+    #expect(draft.missingRateText == "No rate for EUR → PLN on Sep 10, 2026, so the two sides can't be compared.")
+    #expect(draft.comparison?.text == "2,000.00 PLN lent · 430.00 EUR back" && draft.comparison?.verdict == nil)
     draft.mode = .fullyPaidBack
     #expect(draft.canSave)
   }

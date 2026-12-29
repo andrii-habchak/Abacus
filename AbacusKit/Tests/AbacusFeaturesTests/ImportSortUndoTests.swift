@@ -118,6 +118,44 @@ struct ImportSortUndoTests {
 
   // MARK: Undo
 
+  @Test("R-TX-8: the undo question names the salary added from the import, only when there is one")
+  func undoNamesThePayoutSalary() async throws {
+    let h = try await ImportHarness.empty(accounts: [personal])
+    try await h.open("pko", "settled-later")
+    await h.model.chooseTargetAccount(personal.id)
+    await h.model.commit()
+    let batch = try #require(h.model.history.first)
+    h.model.requestUndo(batch)
+    let plain = h.model.undoConfirmationMessage
+    #expect(!plain.contains("Add Deel transaction"))
+    h.model.cancelUndo()
+
+    // The editor turned one of its rows into the payout of a salary on another account.
+    let platform = Account(id: PreviewData.id(9103), name: "Deel", currency: .PLN, kind: .bank, openingDate: opening)
+    let salary = Txn(
+      id: PreviewData.id(9200), type: .income, occurredAt: opening, accountID: platform.id, amountMinor: 100_00)
+    var row = try #require(try await h.txns().first).txn
+    row.type = .transfer
+    row.toAccountID = row.accountID
+    row.accountID = platform.id
+    row.categoryID = nil
+    row.payoutOfID = salary.id
+    try await SQLiteAccountRepository(database: h.database).save(platform)
+    let stored = row
+    try await h.database.write { db in
+      try Txn.insert { salary }.execute(db)
+      try Txn.upsert { Txn.Draft(stored) }.execute(db)
+    }
+    // Opening the Import page again reads it.
+    await h.model.refreshReference()
+    h.model.requestUndo(batch)
+    #expect(
+      h.model.undoConfirmationMessage
+        == plain + " The salary created from it with “Add Deel transaction” is removed too.")
+    await h.model.confirmUndo()
+    #expect(try await !h.txns().contains { $0.txn.id == salary.id })
+  }
+
   @Test("Undo Import works when the dialog clears the pending batch before the task runs")
   func undoSurvivesDialogDismissal() async throws {
     let h = try await ImportHarness.empty(accounts: [personal])

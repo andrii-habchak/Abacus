@@ -131,6 +131,23 @@ public struct SQLitePayoutRepository: PayoutRepository {
   }
 }
 
+extension SQLiteImportStore {
+  /// Per batch, the salaries "Add Deel transaction" booked for its rows: undoing the batch removes
+  /// them too (R-TX-8). Batches without one are left out.
+  public func payoutSalaryCounts() async throws -> [ImportBatch.ID: Int] {
+    try await database.read { db in
+      let batches = try Txn.where { $0.payoutOfID.isNot(nil) && $0.importBatchID.isNot(nil) }.fetchAll(db)
+        .compactMap(\.importBatchID)
+      var counts: [ImportBatch.ID: Int] = [:]
+      for id in Set(batches) {
+        let count = try Payouts.incomes(ofBatch: id, db).count
+        if count > 0 { counts[id] = count }
+      }
+      return counts
+    }
+  }
+}
+
 /// Rules shared by the repository and undo of an import.
 enum Payouts {
   /// Money received: not a reversal, a balance correction or a debt leg.

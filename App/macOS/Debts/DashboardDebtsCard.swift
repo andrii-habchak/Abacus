@@ -98,6 +98,12 @@ struct DashboardDebtsCard: View {
             onOpen()
           }
         },
+        onConnect: {
+          Task {
+            await debts.connect(debtID: person.debtID)
+            onOpen()
+          }
+        },
         onDelete: { deleteTarget = DebtDeleteTarget(id: person.debtID, name: person.name) })
     }
   }

@@ -28,6 +28,7 @@ struct DebtsView: View {
         DebtRecordFormSheet(model: model)
       }
       .settlePromptSheet(model: model)
+      .connectPaybackSheet(model.connection) { model.connection = nil }
       .onChange(of: displayCurrency, initial: true) { _, currency in model.displayCurrency = currency }
       .task {
         if model.phase == .idle { await model.load() }
@@ -99,6 +100,7 @@ struct DebtPeopleList: View {
                   model: model, debtID: person.debtID,
                   actions: model.rowActions(for: person.debtID) ?? .init(isSettled: person.isSettled, canToggleSettled: false),
                   onEdit: { model.editDebt(person.debtID) },
+                  onConnect: { Task { await model.connect(debtID: person.debtID) } },
                   onDelete: { deleteTarget = DebtDeleteTarget(id: person.debtID, name: person.name) })
               }
           }
@@ -132,18 +134,23 @@ extension View {
   }
 }
 
-/// Edit, Show transactions, Mark settled / Reopen, Delete (R-DEBT-21): the right-click menu of a
+/// Edit, Show transactions, Connect payback, Mark settled / Reopen, Delete (R-DEBT-21): the menu of a
 /// debt in the Debts list and on the dashboard widget.
 struct DebtContextMenu: View {
   let model: DebtsModel
   let debtID: Debt.ID
   let actions: DebtsModel.RowActions
   var onEdit: () -> Void
+  /// "Connect payback…": the window lives on the Debts tab.
+  var onConnect: () -> Void
   var onDelete: () -> Void
 
   var body: some View {
     Button("Edit…", action: onEdit)
     Button("Show transactions") { model.showTransactions(debtID) }
+    // The dashboard's menu may open before the tab loaded: only a loaded debt can say no.
+    Button("Connect payback…", action: onConnect)
+      .disabled(model.phase == .loaded && !model.canConnect(debtID))
     Button(actions.settledTitle) {
       Task { if actions.isSettled { await model.setSettled(debtID, false) } else { await model.requestSettle(debtID) } }
     }
@@ -248,6 +255,10 @@ struct DebtPersonDetail: View {
           if !accounts.isEmpty {
             DebtAccountsView(rows: accounts)
           }
+          let connections = model.selectedConnections
+          if !connections.isEmpty {
+            DebtConnectionsCard(model: model, header: header, rows: connections)
+          }
           ForEach(model.selectedDetails) { detail in
             DebtCard(model: model, detail: detail)
           }
@@ -262,7 +273,7 @@ struct DebtPersonDetail: View {
 }
 
 /// The whole-debt header (R-DEBT-21): name, due date, note, the person's total, and the actions
-/// "Edit debt", "Show transactions", Mark settled / Reopen. Per-currency things live in the blocks
+/// "Edit debt", "Show transactions", "Connect payback…", Mark settled / Reopen. Per-currency things are in the blocks
 /// below, not here.
 struct DebtHeaderView: View {
   @Bindable var model: DebtsModel
@@ -289,24 +300,46 @@ struct DebtHeaderView: View {
           DebtPersonTotalView(total: total).padding(.trailing, 8)
         }
       }
-      HStack {
-        Button("Edit debt", systemImage: "pencil") { model.editDebt(header.debtID) }
-          .buttonStyle(.borderedProminent)
-          .help("Name, due date, note, net worth and the linked accounts")
-        Button("Show transactions", systemImage: "list.bullet") { model.showTransactions(header.debtID) }
-          .help("The Transactions list filtered to this debt's accounts")
-        Spacer()
-        if header.isSettled {
-          Button("Reopen") { Task { await model.setSettled(header.debtID, false) } }
-        } else {
-          Button("Mark settled") { Task { await model.requestSettle(header.debtID) } }
-            .disabled(!header.canSettle)
-            .help(header.canSettle ? "Moves the debt to Settled" : "Only a zero balance can be settled")
+      // Two rows in a narrow window, so no label is cut.
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          mainActions
+          Spacer()
+          stateActions
         }
-        Button("Delete…", role: .destructive, action: onDelete)
-          .foregroundStyle(ManagePalette.destructive)
+        VStack(alignment: .leading) {
+          HStack { mainActions }
+          HStack { stateActions }
+        }
       }
     }
+  }
+
+  @ViewBuilder private var mainActions: some View {
+    Button("Edit debt", systemImage: "pencil") { model.editDebt(header.debtID) }
+      .buttonStyle(.borderedProminent)
+      .help("Name, due date, note, net worth and the linked accounts")
+    Button("Show transactions", systemImage: "list.bullet") { model.showTransactions(header.debtID) }
+      .help("The Transactions list filtered to this debt's accounts")
+    Button("Connect payback…", systemImage: "link") { model.beginConnect(header.debtID) }
+      .disabled(!model.canConnect(header.debtID))
+      .help(
+        header.isSettled
+          ? "Reopen the debt to connect a payback"
+          : model.canConnect(header.debtID)
+            ? "Marks loans as paid back by the transactions that returned them" : "Needs an open loan and an open payback")
+  }
+
+  @ViewBuilder private var stateActions: some View {
+    if header.isSettled {
+      Button("Reopen") { Task { await model.setSettled(header.debtID, false) } }
+    } else {
+      Button("Mark settled") { Task { await model.requestSettle(header.debtID) } }
+        .disabled(!header.canSettle)
+        .help(header.canSettle ? "Moves the debt to Settled" : "Only a zero balance can be settled")
+    }
+    Button("Delete…", role: .destructive, action: onDelete)
+      .foregroundStyle(ManagePalette.destructive)
   }
 }
 
@@ -776,7 +809,7 @@ enum DebtStyle {
 
 #if DEBUG
   /// Launch options for screenshots: `-AbacusDebtsPerson <name>` selects a person,
-  /// `-AbacusDebtsForm record|debt` opens a form on the selected person's first debt.
+  /// `-AbacusDebtsForm record|debt|connect` opens a form on the selected person's first debt.
   enum DebtsDebugLaunch {
     @MainActor static func apply(to model: DebtsModel) {
       let defaults = UserDefaults.standard
@@ -788,6 +821,7 @@ enum DebtStyle {
       switch defaults.string(forKey: "AbacusDebtsForm") {
       case "record": if let detail = model.selectedDetails.first { model.newRecord(debtID: detail.debt.id) }
       case "debt": if let detail = model.selectedDetails.first { model.editDebt(detail.debt.id) }
+      case "connect": if let debt = model.selectedDebt { model.beginConnect(debt.id) }
       default: break
       }
     }

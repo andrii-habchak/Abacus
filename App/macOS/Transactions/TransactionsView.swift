@@ -61,6 +61,7 @@ struct TransactionsView: View {
           onCancel: { model.cancelRefundPicker() })
       }
     }
+    .connectPaybackSheet(model.connection) { model.connection = nil }
     .onChange(of: displayCurrency, initial: true) { _, currency in
       model.displayCurrency = currency
     }
@@ -133,6 +134,10 @@ struct TransactionsView: View {
           Button("Undo Transfer to Debt") {
             Task { await model.unlinkTransfer(id) }
           }
+        }
+        // R-DEBT-23: a loan or payback is connected with the other side.
+        if ids.count == 1, let id = ids.first, let title = model.connectTitle(id) {
+          Button(title) { model.beginConnect(id) }
         }
         // R-TX-4 (C30): a refund is linked to the expense it returns.
         if ids.count == 1, let id = ids.first {

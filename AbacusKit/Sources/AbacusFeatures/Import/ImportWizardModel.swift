@@ -119,6 +119,8 @@ public final class ImportWizardModel {
   public private(set) var pendingUndo: ImportBatch?
   /// C41: transactions each batch still has (empty when unknown); read with the history.
   public private(set) var batchCounts: [ImportBatch.ID: Int] = [:]
+  /// R-TX-8: salaries added with "Add Deel transaction" for rows of a batch; its undo removes them.
+  private var payoutSalaries: [ImportBatch.ID: Int] = [:]
   /// C41: what the last undo removed ("… 12 transactions removed", or that there was nothing
   /// of its own to remove); shown as an alert, the view clears it.
   public var undoNotice: String?
@@ -181,9 +183,16 @@ public final class ImportWizardModel {
   /// the window becomes active again, so the row pickers offer what exists now (C31).
   public func refreshReference() async {
     await reloadReference()
+    // A salary added meanwhile in the editor.
+    await reloadPayoutSalaries()
+  }
+
+  private func reloadPayoutSalaries() async {
+    payoutSalaries = (try? await dependencies.payoutSalaryCounts?()) ?? [:]
   }
 
   func reloadHistory() async {
+    await reloadPayoutSalaries()
     do {
       history = try await pipeline.history()
       if let load = dependencies.batchTransactionCounts, let counts = try? await load() {
@@ -621,6 +630,15 @@ public final class ImportWizardModel {
   }
 
   public var undoConfirmationMessage: String {
+    let salaries = pendingUndo.flatMap { payoutSalaries[$0.id] } ?? 0
+    switch salaries {
+    case 0: return undoBaseMessage
+    case 1: return undoBaseMessage + " The salary created from it with “Add Deel transaction” is removed too."
+    default: return undoBaseMessage + " The \(salaries) salaries created from it with “Add Deel transaction” are removed too."
+    }
+  }
+
+  private var undoBaseMessage: String {
     let general =
       "Its transactions are removed, together with the accounts, categories and events it created "
       + "that nothing else uses. Pending payments it settled and transactions it linked stay as they are."

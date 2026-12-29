@@ -167,7 +167,7 @@ struct TransactionLineView: View {
   }
 }
 
-/// Pending / Refund / event pill.
+/// Pending / Refund / event / Paid back pill.
 struct TransactionBadge: View {
   let badge: TransactionListContent.Badge
 
