@@ -6,13 +6,13 @@ _Last updated: 2026-12-29 (orchestrator)_
 
 _Updated 2026-12-29 (orchestrator)._ **Owner requests N10–N12** (`docs/ROADMAP.md`, D75, D76, TA v1.14).
 Merged: contracts and **migration v20** (`txns.payoutOfID`, `debtSettlements`, `debtSettlementLines`), N12 account
-filter (currency tile, "N tx"), N10 "Add Deel transaction", N11a core of connected loans and paybacks (no UI yet).
-Gate green: 1,409 tests with real samples, app build. No lane is running. **Next: N11b**, the connect window on the
-Debts tab and the status badges, once the owner approves the prototype shown in chat; API in `docs/status/N11a.md`.
-Not checked by anyone: real clicks in the Deel window, the list refresh after Create, the filter menu in dark mode.
-Open for the owner: should disconnecting reopen a debt marked settled (today it stays settled)?
+filter (currency tile, "N tx"), N10 "Add Deel transaction", N11a core and N11b UI of connected loans and paybacks (window,
+Connections card, list badges, editor line; disconnecting reopens a settled debt that is not at zero, D77).
+Gate green: 1,420 tests with real samples, app build. No lane is running. **Next:** N13 needs the owner's review.
+Not checked by anyone: real clicks in the Deel and Connect payback windows, the list refresh after Create, the Disconnect
+question, the "You borrowed" side and a missing rate on screen, the filter menu in dark mode.
 Known limits of N10: a renamed Salary category is not recognised; deleting the payout transfer keeps the salary, so
-importing the statement again would count it twice; the "Undo import" question does not mention the salary it removes.
+importing the statement again would count it twice.
 The next build the owner runs applies v20: back up `abacus.sqlite`
 first. If the default `build.noindex` fails with SwiftSyntax module errors, build into a fresh folder under it.
 
