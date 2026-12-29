@@ -62,6 +62,38 @@ struct DebtSettlementStoreTests {
     await #expect(throws: RepositoryError.notFound) { try await env.debts.deleteSettlement(env.settlement.id) }
   }
 
+  @Test("R-DEBT-27, D77: disconnecting reopens a settled debt only when its balance is no longer zero")
+  func disconnectReopens() async throws {
+    func settled(_ env: Env, _ value: Bool) async throws {
+      var debt = env.debt
+      debt.isSettled = value
+      try await env.debts.save(debt)
+    }
+    func isSettled(_ env: Env) async throws -> Bool { try #require(try await env.debts.book().debt(env.debt.id)).isSettled }
+
+    // 460 PLN against 100 EUR: open again on both sides.
+    let reopened = try await Env()
+    try await settled(reopened, true)
+    try await reopened.debts.deleteSettlement(reopened.settlement.id)
+    #expect(try await isSettled(reopened) == false)
+
+    // One currency on both sides: the balance is zero with and without the connection.
+    let zero = try await Env(connected: false)
+    try await zero.f.txns.delete(F.id(300))
+    try await zero.f.txns.delete(F.id(302))
+    try await zero.f.insert(F.transfer(303, "2026-03-11", from: zero.pln, to: F.bank, 100_00))
+    try await zero.debts.save(zero.settlement, lines: [zero.line(301, zero.pln, 100_00), zero.line(303, zero.pln, 100_00)])
+    try await settled(zero, true)
+    try await zero.debts.deleteSettlement(zero.settlement.id)
+    #expect(try await isSettled(zero))
+
+    // An open debt is not written at all.
+    let open = try await Env()
+    let before = try await open.debts.book().debts
+    try await open.debts.deleteSettlement(open.settlement.id)
+    #expect(try await open.debts.book().debts == before)
+  }
+
   @Test("R-DEBT-23: an edit replaces the lines and may use its own amounts; over-closing is refused and changes nothing")
   func editAndRefuse() async throws {
     let env = try await Env()

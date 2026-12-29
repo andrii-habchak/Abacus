@@ -24,10 +24,16 @@ extension SQLiteDebtRepository {
     }
   }
 
+  /// Disconnects. A debt marked settled opens again when its balance is no longer zero (D77).
   public func deleteSettlement(_ id: DebtSettlement.ID) async throws {
-    try await database.write { db in
+    try await database.write { [calendar] db in
+      guard let settlement = try DebtSettlement.find(id).fetchOne(db) else { throw RepositoryError.notFound }
       try DebtSettlement.find(id).delete().execute(db)
-      guard db.changesCount > 0 else { throw RepositoryError.notFound }
+      guard var debt = try Debt.find(settlement.debtID).fetchOne(db), debt.isSettled else { return }
+      let balances = try Self.book(db).balances(of: debt.id, calendar: calendar)
+      guard balances.contains(where: { $0.minorUnits != 0 }) else { return }
+      debt.isSettled = false
+      try Self.save(debt, db)
     }
   }
 }
