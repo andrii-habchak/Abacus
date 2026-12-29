@@ -227,6 +227,7 @@ public final class AppSession {
       settings: SQLiteSettingsRepository(database: database), converter: RateTable(), calendar: calendar,
       now: now)
     editor.refunds = refunds
+    editor.payouts = SQLitePayoutRepository(database: database, calendar: calendar, now: now)
     editor.moves = SQLiteImportStore(database: database, calendar: calendar)
     // An old day picked in the editor loads its rates (R-EDIT-4, R-FX-1).
     editor.requestRates = { days in

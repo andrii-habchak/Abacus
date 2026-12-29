@@ -41,6 +41,22 @@ struct TransactionEditorSheet: View {
           model: picker, onChoose: { model.chooseRefundOriginal($0) }, onCancel: { model.cancelRefundPicker() })
       }
     }
+    .sheet(
+      isPresented: Binding(
+        get: { model.payout != nil },
+        set: { if !$0 { model.cancelPayout() } })
+    ) {
+      if let payout = model.payout {
+        PayoutSheet(
+          model: payout,
+          onCreate: {
+            Task {
+              if let result = await model.createPayout() { onDone(result) }
+            }
+          },
+          onCancel: { model.cancelPayout() })
+      }
+    }
     .alert("Delete this transaction?", isPresented: $confirmingDelete) {
       Button("Delete", role: .destructive) {
         Task {
@@ -207,6 +223,26 @@ struct EditorHeader: View {
           if model.refundOfID != nil {
             Button("Remove") { model.clearRefundOriginal() }
           }
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+      }
+      if model.showsAddPayout {
+        // R-TX-8: the salary came through a payroll platform.
+        HStack(spacing: 8) {
+          Button("Add Deel transaction…") { model.beginPayout() }
+            .disabled(!model.canUsePayout)
+          if let hint = model.payoutHint { EditorHint(text: hint) }
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+      }
+      if let link = model.payoutLinkText {
+        HStack(spacing: 8) {
+          Text(link).foregroundStyle(.secondary).lineLimit(1)
+          Button("Open") { Task { await model.openPayoutLink() } }
+            .disabled(!model.canUsePayout)
+            .help(model.payoutHint ?? "Show the other transaction")
         }
         .font(.system(size: 12))
         .controlSize(.small)
