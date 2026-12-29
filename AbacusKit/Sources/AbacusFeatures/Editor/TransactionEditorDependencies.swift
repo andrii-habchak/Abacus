@@ -30,6 +30,8 @@ public struct TransactionEditorDependencies: Sendable {
   public var refunds: (any RefundRepository)?
   /// C48: "Moved from <account> · <date>" of a transaction of a moved import batch; nil = not shown.
   public var moves: (any TxnMoveReading)?
+  /// "Add Deel transaction" and the salary/payout connection (R-TX-8); nil = not offered.
+  public var payouts: (any PayoutRepository)?
   public var calendar: Calendar
   /// Date and time a new transaction starts with.
   public var now: @Sendable () -> Date

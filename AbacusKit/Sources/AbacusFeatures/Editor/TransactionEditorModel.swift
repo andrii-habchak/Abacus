@@ -52,6 +52,8 @@ public final class TransactionEditorModel {
   @ObservationIgnored private var ratesTask: Task<Void, Never>?
   /// N2: the stored row as the sheet read it (edit mode); Save compares it with the row now.
   @ObservationIgnored private var storedFingerprint: TxnWithLines?
+  /// The form as it was loaded (edit mode), to tell unsaved edits.
+  private var loadedDraft: EditorDraft?
   /// N2: Save found the row changed or deleted by another program; the sheet asks whether to
   /// replace it (`replaceChangedRecord()`) or to reload (`reloadAfterConflict()`).
   public private(set) var saveConflict: EditorSaveConflict?
@@ -110,6 +112,8 @@ public final class TransactionEditorModel {
         storedFingerprint = row
         await loadRefundOfLabel()
         await loadMovedNote(id)
+        await loadPayoutInfo(id)
+        loadedDraft = draft
       } catch {
         errorMessage = "Couldn't load the transaction."
         return
@@ -269,6 +273,80 @@ public final class TransactionEditorModel {
       draft.isRefund = newValue && !isTransfer
       if !draft.isRefund { clearRefundOriginal() }
     }
+  }
+
+  // MARK: Payroll platform (R-TX-8)
+
+  /// The connection of the stored transaction, or what "Add Deel transaction" starts with.
+  public private(set) var payoutInfo = PayoutInfo()
+  /// The open "Add Deel transaction" window; nil when closed.
+  public private(set) var payout: PayoutModel?
+
+  /// The form differs from the stored transaction.
+  public var hasUnsavedEdits: Bool { loadedDraft.map { $0 != draft } ?? false }
+
+  public var showsAddPayout: Bool { !isNew && payoutInfo.offer != nil }
+  /// Both work on the stored transaction, so unsaved edits have to be saved first.
+  public var canUsePayout: Bool { isLoaded && !isWorking && !hasUnsavedEdits }
+  public var payoutHint: String? { hasUnsavedEdits ? "Save your changes first" : nil }
+
+  /// "Paid out by the transfer to Firma USD · $10,425.00 · 5 Oct 2026" on the salary, "Payout of the
+  /// salary on Deel · $10,450.00 · 5 Oct 2026" on the transfer.
+  public var payoutLinkText: String? {
+    guard !isNew, let link = payoutInfo.link else { return nil }
+    let start = switch link.role {
+    case .paidOutBy: "Paid out by the transfer to \(link.accountName)"
+    case .payoutOf: "Payout of the salary on \(link.accountName)"
+    }
+    let amount = moneyFormat.string(minor: link.amountMinor, code: link.currency.rawValue, sign: .none)
+    return "\(start) · \(amount) · \(link.occurredAt.formatted(Self.dayFormat))"
+  }
+
+  private func loadPayoutInfo(_ id: Txn.ID) async {
+    payoutInfo = (try? await dependencies.payouts?.payoutInfo(for: id)) ?? PayoutInfo()
+  }
+
+  /// Opens the window, or says why this salary cannot be connected.
+  public func beginPayout() {
+    guard canUsePayout, let offer = payoutInfo.offer else { return }
+    if let refusal = offer.refusal {
+      errorMessage = refusal.message
+      return
+    }
+    errorMessage = nil
+    payout = PayoutModel(offer: offer, reference: reference)
+  }
+
+  public func cancelPayout() { payout = nil }
+
+  /// Create: the stored row is converted, so the sheet closes like after Save. Nil when it failed;
+  /// the window says why.
+  @discardableResult
+  public func createPayout() async -> TransactionEditorResult? {
+    guard let payout, payout.canCreate, let request = payout.request, let payouts = dependencies.payouts else { return nil }
+    payout.isWorking = true
+    defer { payout.isWorking = false }
+    do {
+      let result = try await payouts.createPayout(request)
+      self.payout = nil
+      return .saved(result.transferID)
+    } catch {
+      payout.errorMessage = (error as? PayoutError)?.message ?? "Couldn't create the transactions."
+      return nil
+    }
+  }
+
+  /// Shows the other transaction of the pair in this sheet.
+  public func openPayoutLink() async {
+    guard canUsePayout, let link = payoutInfo.link else { return }
+    mode = .edit(link.txnID)
+    isLoaded = false
+    errorMessage = nil
+    storedFingerprint = nil
+    loadedDraft = nil
+    movedNote = nil
+    payoutInfo = PayoutInfo()
+    await load()
   }
 
   // MARK: Refund of (R-TX-4, C30)
@@ -879,6 +957,7 @@ public final class TransactionEditorModel {
     }
     var message = parts.isEmpty ? "" : parts.joined(separator: " · ") + ". "
     message += draft.lines.isEmpty ? "This can't be undone." : "Its fees and split lines are deleted with it."
+    if payoutInfo.link?.role == .payoutOf { message += " The salary it pays out stays." }
     if let stored = draft.stored, stored.source != .manual {
       message += " Importing the same file again would add it back."
     }
@@ -919,6 +998,8 @@ public final class TransactionEditorModel {
   public func duplicate() {
     guard case .edit = mode else { return }
     mode = .new
+    loadedDraft = nil
+    payoutInfo = PayoutInfo()
     draft.id = UUID()
     draft.stored = nil
     clearRefundOriginal()
