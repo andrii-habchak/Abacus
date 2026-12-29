@@ -72,6 +72,14 @@ public final class TransactionsViewModel {
     /// The latest connection it is in.
     var settlementID: DebtSettlement.ID?
     var isDebtSettled: Bool
+
+    /// "Connect Payback…" with an open amount, "Edit Connection…" when it is closed already; nil
+    /// when the debt is settled (reopen it first).
+    var connectTitle: String? {
+      if isDebtSettled { return nil }
+      if hasOpenAmount { return "Connect Payback…" }
+      return settlementID == nil ? nil : "Edit Connection…"
+    }
   }
 
   /// For every transaction of every debt, read once per load; nil until a loaded row touches a
@@ -788,12 +796,9 @@ public final class TransactionsViewModel {
 
   // MARK: Connected loans and paybacks (R-DEBT-23, R-DEBT-26)
 
-  /// "Connect Payback…" for a transaction with an open amount, "Edit Connection…" for one that is
-  /// closed already; nil when it touches no debt or the debt is settled (reopen it first).
+  /// The menu item of a transaction; nil when it touches no debt or the debt is settled.
   public func connectTitle(_ id: Txn.ID) -> String? {
-    guard makeConnection != nil, let info = debtRows?[id], !info.isDebtSettled else { return nil }
-    if info.hasOpenAmount { return "Connect Payback…" }
-    return info.settlementID == nil ? nil : "Edit Connection…"
+    makeConnection == nil ? nil : debtRows?[id]?.connectTitle
   }
 
   /// Opens the window with the transaction ticked, or on the connection that closed it.

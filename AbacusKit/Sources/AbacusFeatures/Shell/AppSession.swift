@@ -148,9 +148,13 @@ public final class AppSession {
       await self.reloadManageScreens()
     }
     // "Connect Payback…" on a transaction (R-DEBT-23): the Debts tab's window, over the list.
-    transactions.makeConnection = { [weak self] debtID, editing, txnID in
+    // The transaction editor has the same button.
+    let makeConnection: @MainActor @Sendable (Debt.ID, DebtSettlement.ID?, Txn.ID?) -> DebtConnectionModel? = {
+      [weak self] debtID, editing, txnID in
       self?.debts.connectionModel(debtID: debtID, editing: editing, preselecting: txnID)
     }
+    transactions.makeConnection = makeConnection
+    self.editorDependencies.makeConnection = makeConnection
     // "Show transactions" on a debt opens Transactions filtered by it (R-DEBT-22).
     self.debts.onShowTransactions = { [weak self] id in self?.showTransactions(ofDebt: id) }
     // A debt leg opened from the transaction list shows its debt (R-DEBT-3).

@@ -13,7 +13,8 @@ payout links and connected debts); back up `abacus.sqlite` first.
   platform's account and turns the bank income into a transfer with its fee; the two are linked.
 - Debts: "Connect payback…" connects loans with the transactions that paid them back, across currencies and many
   to many. A difference is either dropped or kept open. Connections card on the Debts tab, "Paid back" and
-  "Partly paid back" badges in the list, the other side named in the editor.
+  "Partly paid back" badges in the list, the other side named in the editor. "Connect Payback…" is in the edit
+  window and in the list's right-click menu.
 - Upcoming: scheduled bills and other recurring items, suggestions from past transactions, a dashboard widget and
   a cash-flow forecast.
 - App lock with Touch ID or the Mac password (Settings › Security).

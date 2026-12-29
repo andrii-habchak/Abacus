@@ -34,6 +34,9 @@ public struct TransactionEditorDependencies: Sendable {
   public var payouts: (any PayoutRepository)?
   /// The loans and paybacks a transaction is connected with (R-DEBT-23); nil = not shown.
   public var debts: (any DebtRepository)?
+  /// Builds the "Connect payback" window's model on the Debts tab's data (debt, edited connection,
+  /// preselected transaction); nil = not offered.
+  public var makeConnection: (@MainActor @Sendable (Debt.ID, DebtSettlement.ID?, Txn.ID?) -> DebtConnectionModel?)?
   public var calendar: Calendar
   /// Date and time a new transaction starts with.
   public var now: @Sendable () -> Date

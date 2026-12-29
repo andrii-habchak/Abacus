@@ -57,6 +57,7 @@ struct TransactionEditorSheet: View {
           onCancel: { model.cancelPayout() })
       }
     }
+    .connectPaybackSheet(model.connection) { model.cancelConnect() }
     .alert("Delete this transaction?", isPresented: $confirmingDelete) {
       Button("Delete", role: .destructive) {
         Task {
@@ -248,7 +249,7 @@ struct EditorHeader: View {
         .controlSize(.small)
       }
       if let link = model.connectionLink {
-        // R-DEBT-23: the loans or paybacks it is connected with; changed on the Debts tab.
+        // R-DEBT-23: the loans or paybacks it is connected with.
         HStack(spacing: 8) {
           Text(link.text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(link.text)
           if link.openID != nil {
@@ -256,6 +257,15 @@ struct EditorHeader: View {
               .disabled(!model.canUsePayout)
               .help(model.payoutHint ?? "Show the other transaction")
           }
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+      }
+      if let title = model.connectTitle {
+        HStack(spacing: 8) {
+          Button(title) { model.beginConnect() }
+            .disabled(!model.canUsePayout)
+          if let hint = model.payoutHint { EditorHint(text: hint) }
         }
         .font(.system(size: 12))
         .controlSize(.small)

@@ -310,6 +310,7 @@ struct ConnectPaybackTests {
       rules: SQLiteRuleRepository(database: env.database), settings: SQLiteSettingsRepository(database: env.database),
       converter: RateTable.transactionsPreview)
     dependencies.debts = SQLiteDebtRepository(database: env.database)
+    dependencies.makeConnection = { env.tab.connectionModel(debtID: $0, editing: $1, preselecting: $2) }
     let model = TransactionEditorModel(mode: .edit(id), dependencies: dependencies)
     await model.load()
     return model
@@ -335,6 +336,40 @@ struct ConnectPaybackTests {
     await loan.openConnectionLink()
     #expect(loan.mode == .edit(env.id(9)) && loan.connectionLink?.text == text)
     loan.duplicate()
-    #expect(loan.connectionLink == nil)
+    #expect(loan.connectionLink == nil && loan.connectTitle == nil)
+  }
+
+  @Test("R-DEBT-23: the editor's button opens the window with the transaction ticked and shows the result at once")
+  func editorButton() async throws {
+    let env = try await Env()
+    let other = try #require(PreviewData.txns.first { $0.type == .expense })
+    #expect(await editor(env, other.id).connectTitle == nil)
+
+    let model = await editor(env, env.id(9))
+    #expect(model.connectTitle == "Connect Payback…")
+    // Unsaved edits are saved first.
+    let note = model.note
+    model.note = "Changed"
+    model.beginConnect()
+    #expect(model.connection == nil && model.payoutHint != nil)
+    model.note = note
+
+    model.beginConnect()
+    let draft = try #require(model.connection)
+    await draft.load()
+    #expect(draft.paybacks.filter(\.isSelected).map(\.title) == ["Payback"])
+    for row in draft.loans { draft.toggle(row.id) }
+    draft.mode = .fullyPaidBack
+    #expect(await draft.save())
+    #expect(model.connection == nil)
+    for _ in 0..<200 where model.connectionLink == nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(model.connectionLink?.text.hasPrefix("Pays back Loan 1") == true)
+    #expect(model.connectTitle == "Edit Connection…")
+    model.beginConnect()
+    #expect(model.connection?.editing == env.tab.book.settlements.first?.id)
+    model.cancelConnect()
+
+    await env.tab.setSettled(env.debt.id, true)
+    #expect(await editor(env, env.id(9)).connectTitle == nil)
   }
 }

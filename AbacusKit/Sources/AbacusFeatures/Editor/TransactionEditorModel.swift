@@ -354,6 +354,7 @@ public final class TransactionEditorModel {
     movedNote = nil
     payoutInfo = PayoutInfo()
     connectionLink = nil
+    debtInfo = nil
     await load()
   }
 
@@ -369,9 +370,38 @@ public final class TransactionEditorModel {
 
   public private(set) var connectionLink: ConnectionLink?
 
+  /// What "Connect Payback…" works on; nil when the stored transaction touches no debt.
+  private var debtInfo: TransactionsViewModel.DebtRowInfo?
+  /// The open "Connect payback" window; nil when closed.
+  public private(set) var connection: DebtConnectionModel?
+
+  /// "Connect Payback…" / "Edit Connection…", like in the list's menu; nil = no button.
+  public var connectTitle: String? {
+    isNew || dependencies.makeConnection == nil ? nil : debtInfo?.connectTitle
+  }
+
+  /// Opens the window with this transaction ticked, or on the connection that closed it. It works
+  /// on the stored transaction, so unsaved edits have to be saved first.
+  public func beginConnect() {
+    guard canUsePayout, connectTitle != nil, case .edit(let id) = mode, let info = debtInfo else { return }
+    let model = info.hasOpenAmount
+      ? dependencies.makeConnection?(info.debtID, nil, id) : dependencies.makeConnection?(info.debtID, info.settlementID, nil)
+    model?.onClose = { [weak self] in
+      self?.connection = nil
+      Task { await self?.loadConnectionLink(id) }
+    }
+    connection = model
+  }
+
+  public func cancelConnect() { connection = nil }
+
   private func loadConnectionLink(_ id: Txn.ID) async {
+    let book = try? await dependencies.debts?.book()
+    // The sheet may show another transaction by now.
+    guard mode == .edit(id) else { return }
     connectionLink = nil
-    guard let debts = dependencies.debts, let book = try? await debts.book(), !book.settlements.isEmpty else { return }
+    debtInfo = book.flatMap { TransactionsViewModel.debtRows($0, calendar: calendar)[id] }
+    guard let book, debtInfo != nil, !book.settlements.isEmpty else { return }
     let format = ManageFormat(locale: moneyFormat.locale, calendar: calendar)
     for debt in book.debts {
       let movements = Calc.debtMovements(book, debtID: debt.id, calendar: calendar)
@@ -1057,6 +1087,7 @@ public final class TransactionEditorModel {
     loadedDraft = nil
     payoutInfo = PayoutInfo()
     connectionLink = nil
+    debtInfo = nil
     draft.id = UUID()
     draft.stored = nil
     clearRefundOriginal()
