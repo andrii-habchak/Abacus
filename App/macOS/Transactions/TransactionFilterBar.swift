@@ -163,16 +163,18 @@ struct TransactionFilterBar: View {
     }
   }
 
-  /// "12" in the menu line, or an orange "no rows" when the ticked value has none left.
+  /// "12" (or what `format` makes of it) in the menu line, or an orange "no rows" when the ticked
+  /// value has none left.
   @ViewBuilder
-  private func countLabel(_ count: Int?, impossible: Bool) -> some View {
+  private func countLabel(_ count: Int?, impossible: Bool, format: ((Int) -> String)? = nil) -> some View {
     if impossible {
       Text("no rows")
         .font(.system(size: 11))
         .foregroundStyle(.orange)
         .help("No transaction has this value under the other filters")
     } else if let count {
-      Text("\(count)").font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+      (format.map { Text($0(count)) } ?? Text("\(count)"))
+        .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
     }
   }
 
@@ -336,21 +338,25 @@ struct TransactionFilterBar: View {
   }
 
   private func accountToggle(_ account: Account, indented: Bool) -> some View {
-    Toggle(
+    let count = model.accountCount(account.id)
+    let impossible = model.isAccountImpossible(account.id)
+    return Toggle(
       isOn: Binding(
         get: { model.filters.accountIDs.contains(account.id) },
         set: { _ in model.filters.toggleAccount(account.id) })
     ) {
       HStack(spacing: 6) {
+        AccountTile(account, size: 20)
         Text(account.name).lineLimit(1)
         Spacer(minLength: 8)
-        countLabel(model.accountCount(account.id), impossible: model.isAccountImpossible(account.id))
-        Text(account.currency.rawValue).font(.system(size: 11)).foregroundStyle(.secondary)
+        countLabel(count, impossible: impossible, format: AccountFilterText.count)
       }
     }
     .toggleStyle(.checkbox)
     .padding(.leading, indented ? 10 : 0)
     .padding(.vertical, 3)
+    .help(AccountFilterText.tooltip(account))
+    .accessibilityLabel(AccountFilterText.accessibilityLabel(account, count: count, isImpossible: impossible))
   }
 
   /// Debts A–Z with a search field; ticking a debt selects its accounts. Only debts with rows
