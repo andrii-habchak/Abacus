@@ -2,6 +2,25 @@
 
 All notable changes to Abacus. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.8.1] — Unreleased
+
+Opening this version updates the database (migration v21: cleared marks on the bank's side); back up
+`abacus.sqlite` first.
+
+### Added
+
+- "Connect Payback…" button in the edit window, next to the list's right-click menu item.
+
+### Changed
+
+- The "Cleared" checkboxes are gone from the edit window. The Cleared column, the filter, Mark Cleared /
+  Uncleared and Reconcile stay.
+
+### Fixed
+
+- Turning a bank income into a debt transfer (by hand or with a rule), or back, keeps the cleared mark on the bank
+  account. Transactions converted earlier are corrected.
+
 ## [1.8.0] — Unreleased
 
 Opening this version updates the database (migrations v18: scheduled items and forecast snapshots, and v20: salary
@@ -13,8 +32,7 @@ payout links and connected debts); back up `abacus.sqlite` first.
   platform's account and turns the bank income into a transfer with its fee; the two are linked.
 - Debts: "Connect payback…" connects loans with the transactions that paid them back, across currencies and many
   to many. A difference is either dropped or kept open. Connections card on the Debts tab, "Paid back" and
-  "Partly paid back" badges in the list, the other side named in the editor. "Connect Payback…" is in the edit
-  window and in the list's right-click menu.
+  "Partly paid back" badges in the list, the other side named in the editor.
 - Upcoming: scheduled bills and other recurring items, suggestions from past transactions, a dashboard widget and
   a cash-flow forecast.
 - App lock with Touch ID or the Mac password (Settings › Security).

@@ -116,6 +116,7 @@ struct TransactionBuilder {
       }
     }
     if txn.type != .expense { txn.refundOfID = nil }
+    if let old = base?.txn { txn.keepCleared(of: old) }
 
     var lines = base?.lines ?? []
     if a.present("attached_records") {

@@ -100,6 +100,7 @@ public enum DebtLinking {
     }
     guard their >= 0 else { throw DebtRepositoryError.invalidRecord }
     let same = theirs.currency == own.currency && their == txn.amountMinor
+    let old = txn
 
     if inflow {
       // Attached records hit the source account, which is the person's now: they become
@@ -111,7 +112,7 @@ public enum DebtLinking {
           type: line.kind == .expense ? .expense : .income, occurredAt: txn.occurredAt, accountID: own.id,
           amountMinor: line.amountMinor, categoryID: line.categoryID, originalAmountMinor: line.originalAmountMinor,
           originalCurrencyCode: line.originalCurrencyCode, payee: txn.payee, note: line.note, eventID: txn.eventID,
-          source: txn.source, importBatchID: txn.importBatchID)
+          source: txn.source, importBatchID: txn.importBatchID, isCleared: txn.isCleared)
         try Txn.insert { split }.execute(db)
       }
       if !lines.isEmpty { try AttachedRecord.where { $0.txnID.eq(id) }.delete().execute(db) }
@@ -128,6 +129,8 @@ public enum DebtLinking {
     txn.isRefund = false
     txn.refundOfID = nil
     txn.debtRecordID = nil
+    // The bank confirmed my account's side, also when it is the receiving one now (R-CLR-3).
+    txn.keepCleared(of: old)
     try Txn.upsert { Txn.Draft(txn) }.execute(db)
     try RefundLinks.repair(db)
     return DebtTransferResult(
@@ -142,6 +145,7 @@ public enum DebtLinking {
     let sourceLinked = try DebtAccountLink.find(txn.accountID).fetchCount(db) > 0
     let targetLinked = try DebtAccountLink.find(to).fetchCount(db) > 0
     guard sourceLinked != targetLinked else { throw DebtRepositoryError.notDebtTransfer }
+    let old = txn
     if targetLinked {
       txn.type = .expense
     } else {
@@ -154,6 +158,7 @@ public enum DebtLinking {
     txn.categoryID = nil
     txn.isRefund = false
     txn.refundOfID = nil
+    txn.keepCleared(of: old)
     try Txn.upsert { Txn.Draft(txn) }.execute(db)
     try RefundLinks.repair(db)
   }

@@ -18,6 +18,13 @@ extension Txn {
     }
   }
 
+  /// N6: after the accounts or the type changed (income <-> transfer), the cleared flags follow their
+  /// accounts: a side is cleared when `old` was cleared on the same account, a moved side is not.
+  public mutating func keepCleared(of old: Txn) {
+    isCleared = old.isCleared(on: accountID)
+    isToCleared = type == .transfer ? toAccountID.map(old.isCleared(on:)) ?? false : false
+  }
+
   /// N6: clears both flags, for a pending hold (never cleared) or a copy.
   public var hasNoClearedSide: Bool { !isCleared && !isToCleared }
 }

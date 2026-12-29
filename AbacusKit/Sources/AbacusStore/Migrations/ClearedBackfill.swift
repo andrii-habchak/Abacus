@@ -12,6 +12,29 @@ import GRDB
 /// - Everything else (hand-typed rows, debt legs without a fingerprint) stays uncleared.
 /// Only ever sets flags to 1, so it can run again.
 enum ClearedBackfill {
+  /// v21: moves a flag that stayed on the wrong side when an income became a transfer in place, or
+  /// back. A transfer qualifies only when a bank file of the receiving account holds it, none of the
+  /// sending account does (Saldo rows cover both sides and are left alone), and the flags say the
+  /// opposite. Expenses and incomes have one side, so a "to" flag there belongs to it.
+  static func repairSwapped(_ db: Database) throws {
+    let onBatchAccount = { (side: String) in
+      """
+      EXISTS (SELECT 1 FROM importFingerprints f JOIN importBatches b ON b.id = f.batchID \
+      WHERE f.txnID = txns.id AND b.accountID = txns.\(side))
+      """
+    }
+    try db.execute(
+      sql: """
+        UPDATE txns SET isCleared = 0, isToCleared = 1
+        WHERE type = 'transfer' AND isPendingAtBank = 0 AND isCleared = 1 AND isToCleared = 0
+          AND toAccountID IS NOT NULL AND \(onBatchAccount("toAccountID")) AND NOT \(onBatchAccount("accountID"))
+          AND NOT EXISTS (SELECT 1 FROM importFingerprints f WHERE f.txnID = txns.id AND f.id LIKE 'saldo:%')
+        """)
+    try db.execute(
+      sql: "UPDATE txns SET isCleared = 1 WHERE type = 'income' AND isToCleared = 1 AND isPendingAtBank = 0")
+    try db.execute(sql: "UPDATE txns SET isToCleared = 0 WHERE type != 'transfer' AND isToCleared = 1")
+  }
+
   static func run(_ db: Database) throws {
     let onBatchAccount = { (side: String) in
       """

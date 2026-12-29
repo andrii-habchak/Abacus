@@ -649,9 +649,10 @@ public struct RuleTxnState: Codable, Hashable, Sendable {
     originalCurrencyCode = txn.originalCurrencyCode
   }
 
-  /// `txn` with these fields; everything else (description, note, date, event…) stays.
-  public func applied(to txn: Txn) -> Txn {
-    var txn = txn
+  /// `txn` with these fields; everything else (description, note, date, event…) stays, and the
+  /// cleared flags follow their accounts.
+  public func applied(to old: Txn) -> Txn {
+    var txn = old
     txn.type = type
     txn.accountID = accountID
     txn.amountMinor = amountMinor
@@ -661,6 +662,7 @@ public struct RuleTxnState: Codable, Hashable, Sendable {
     txn.isRefund = isRefund
     txn.originalAmountMinor = originalAmountMinor
     txn.originalCurrencyCode = originalCurrencyCode
+    txn.keepCleared(of: old)
     return txn
   }
 }

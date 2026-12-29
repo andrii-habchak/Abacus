@@ -197,16 +197,6 @@ struct EditorHeader: View {
           .toggleStyle(.checkbox)
           .font(.system(size: 12))
       }
-      if model.showsCleared {
-        Toggle(model.isTransfer ? "Cleared on the sending account (confirmed by the bank)" : "Cleared (confirmed by the bank)", isOn: $model.isCleared)
-          .toggleStyle(.checkbox)
-          .font(.system(size: 12))
-        if model.isTransfer {
-          Toggle("Cleared on the receiving account", isOn: $model.isToCleared)
-            .toggleStyle(.checkbox)
-            .font(.system(size: 12))
-        }
-      }
       if let warning = model.clearedWarning {
         Text(warning).font(.system(size: 11)).foregroundStyle(.orange)
       }

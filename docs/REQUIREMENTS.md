@@ -456,6 +456,9 @@ Common pipeline for all sources: **parse → normalise → match/dedupe → prev
     sent amount on the from-side and the received amount (`toAmountMinor`) on the to-side of a
     transfer. The statement is in the account currency, so no conversion happens in a reconciliation.
   - A refund or reversal counts with the sign of its flow (money in), like a balance.
+  - The mark belongs to the account: when an income becomes a transfer in place (debt transfer, rule,
+    edit) or is turned back, the bank account's side stays cleared (D78). Migration **v21** moves the
+    flags earlier versions left on the other side, only where the bank file proves it.
   - Editing a cleared row's amount, date, account or type asks "This row is confirmed by the bank.
     Changing it will make the reconciled balance differ" and keeps the flag (the owner may be fixing
     a typo). Duplicate and "Convert to debt record" produce uncleared rows. Moving an import batch to
@@ -473,9 +476,9 @@ Common pipeline for all sources: **parse → normalise → match/dedupe → prev
     cleared on one side (the tooltip names which). The row shows the side of the account in view; with
     several accounts selected it shows "cleared" only when every side shown is cleared.
   - Filter group **All / Cleared / Uncleared** in the filter bar (combinable; "Clear filters" resets it).
-  - **Mark cleared / Mark uncleared** for the selected rows (button and context menu), and a "Cleared"
-    checkbox in the editor ("Confirmed by the bank"). Pending holds cannot be marked cleared. For a
-    transfer the editor shows one checkbox per side.
+  - **Mark cleared / Mark uncleared** for the selected rows (button and context menu; for a
+    transfer both sides). Pending holds cannot be marked cleared. The editor has no checkbox (D78): an
+    edit keeps the marks.
   - Account window (the pop-up that edits an account): "Balance 3,481.25 · cleared 3,569.55", "Reconciled to 21 Oct 2026 · 3,569.55"
     (or "Never reconciled") and a **Reconcile** button; the Transactions toolbar has the same button
     when exactly one account is filtered.

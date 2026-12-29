@@ -8,9 +8,10 @@ _Updated 2026-12-29 (orchestrator)._ **Owner requests N10–N12** (`docs/ROADMAP
 Merged: contracts and **migration v20** (`txns.payoutOfID`, `debtSettlements`, `debtSettlementLines`), N12 account
 filter (currency tile, "N tx"), N10 "Add Deel transaction", N11a core and N11b UI of connected loans and paybacks (window,
 Connections card, list badges, editor line; disconnecting reopens a settled debt that is not at zero, D77).
-Gate green: 1,420 tests with real samples, app build. No lane is running.
-**Version 1.8.0 (build 17)**: `dist/Abacus-1.8.0.dmg` built for owner testing, not tagged; upgrade from a 1.7.0 schema (v19
-without v18) checked on synthetic data. **Next:** N13 needs the owner's review.
+Gate green: 1,423 tests with real samples, app build. No lane is running.
+**Version 1.8.1 (build 18)**: `dist/Abacus-1.8.1.dmg` built for owner testing, not tagged; adds the editor's Connect Payback
+button, removes its Cleared checkboxes and fixes cleared marks after a conversion (D78, **migration v21**, next free v22).
+The owner runs 1.8.0 (v20). **Next:** N13 needs the owner's review.
 Not checked by anyone: real clicks in the Deel and Connect payback windows, the list refresh after Create, the Disconnect
 question, the "You borrowed" side and a missing rate on screen, the filter menu in dark mode.
 Known limits of N10: a renamed Salary category is not recognised; deleting the payout transfer keeps the salary, so

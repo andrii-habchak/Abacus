@@ -11,6 +11,90 @@ import Testing
 struct ClearedV19Tests {
   typealias F = StoreFixture
 
+  @Test("R-CLR-3, D78: a bank income turned into a debt transfer stays cleared on the bank's side, and back; so does a rule and its rollback")
+  func conversionKeepsTheBankSide() async throws {
+    let f = try F()
+    try f.seedBasics()
+    let debts = SQLiteDebtRepository(database: f.database, calendar: F.calendar)
+    var income = Txn(
+      id: F.id(400), type: .income, occurredAt: F.at("2026-03-02"), accountID: F.bank.id, amountMinor: 30_00,
+      payee: "Payback", source: .pko, isCleared: true)
+    try await f.insert(income)
+    func stored() async throws -> Txn { try await f.database.read { try Txn.find(F.id(400)).fetchOne($0)! } }
+
+    try await debts.transferToDebt(income.id, to: DebtLink(personName: "Person A"))
+    var txn = try await stored()
+    #expect(txn.toAccountID == F.bank.id && !txn.isCleared && txn.isToCleared)
+    try await debts.unlinkTransfer(income.id)
+    txn = try await stored()
+    #expect(txn.type == .income && txn.isCleared && !txn.isToCleared)
+
+    // An expense keeps the sending side.
+    income.type = .expense
+    try await f.insert(income)
+    try await debts.transferToDebt(income.id, to: DebtLink(personName: "Person A"))
+    txn = try await stored()
+    #expect(txn.accountID == F.bank.id && txn.isCleared && !txn.isToCleared)
+
+    // The state a rule stores.
+    income.type = .income
+    var after = income
+    after.type = .transfer
+    after.accountID = F.card.id
+    after.toAccountID = F.bank.id
+    let applied = RuleTxnState(after).applied(to: income)
+    #expect(!applied.isCleared && applied.isToCleared)
+    let restored = RuleTxnState(income).applied(to: applied)
+    #expect(restored.isCleared && !restored.isToCleared)
+  }
+
+  @Test("R-CLR-3, D78: v21 moves only flags that contradict the bank file; runs again as a no-op")
+  func repairsSwappedFlags() throws {
+    let queue = try DatabaseQueue()
+    try AbacusDatabase.migrator().migrate(queue, upTo: "v20: payout links and debt settlements")
+    let rows: [(id: String, type: String, from: String, to: String?, flags: String, key: String?, batch: String?, expected: String)] = [
+      ("swapped", "transfer", "debt", "bank", "10", "pko:1", "b", "01"),
+      ("correct", "transfer", "debt", "bank", "01", "pko:2", "b", "01"),
+      ("both", "transfer", "debt", "bank", "11", "pko:3", "b", "11"),
+      ("outgoing", "transfer", "bank", "debt", "10", "pko:4", "b", "10"),
+      ("saldo", "transfer", "debt", "bank", "10", "saldo:5", "b", "10"),
+      ("typed", "transfer", "debt", "bank", "10", nil, nil, "10"),
+      ("unlinked", "income", "bank", nil, "01", "pko:6", "b", "10"),
+      ("income", "income", "bank", nil, "10", "pko:7", "b", "10"),
+    ]
+    try queue.write { db in
+      for id in ["bank", "debt"] {
+        try db.execute(
+          sql: #"INSERT INTO "accounts" ("id", "name", "currency", "kind", "openingBalanceMinor", "openingDate") VALUES (?, ?, 'PLN', 'bank', 0, '2026-01-01 00:00:00.000')"#,
+          arguments: [id, id])
+      }
+      try db.execute(
+        sql: #"INSERT INTO "importBatches" ("id", "source", "fileName", "importedAt", "accountID") VALUES ('b', 'pko', 'f.csv', '2026-03-01 10:00:00.000', 'bank')"#)
+      for row in rows {
+        try db.execute(
+          sql: #"""
+            INSERT INTO "txns" ("id", "type", "occurredAt", "accountID", "toAccountID", "amountMinor", "source", "createdAt", "isCleared", "isToCleared")
+            VALUES (?, ?, '2026-03-01 12:00:00.000', ?, ?, 100, 'pko', '2026-03-01 12:00:00.000', ?, ?)
+            """#, arguments: [row.id, row.type, row.from, row.to, row.flags.first == "1", row.flags.last == "1"])
+        if let key = row.key {
+          try db.execute(
+            sql: #"INSERT INTO "importFingerprints" ("id", "txnID", "batchID") VALUES (?, ?, ?)"#,
+            arguments: [key, row.id, row.batch])
+        }
+      }
+    }
+    try AbacusDatabase.migrator().migrate(queue)
+    // As if it ran twice.
+    try queue.write { try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier LIKE 'v21%'") }
+    try AbacusDatabase.migrator().migrate(queue)
+    try queue.read { db in
+      for row in rows {
+        let flags = try String.fetchOne(db, sql: "SELECT isCleared || '' || isToCleared FROM txns WHERE id = ?", arguments: [row.id])
+        #expect(flags == row.expected, "\(row.id)")
+      }
+    }
+  }
+
   @Test("R-CLR-1/2: v19 adds the flags, the table and the snapshot kind, backfills by row class, runs again as a no-op")
   func migrationAndBackfill() throws {
     var configuration = Configuration()

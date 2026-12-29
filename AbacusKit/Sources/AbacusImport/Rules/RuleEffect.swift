@@ -55,6 +55,7 @@ public enum RuleEffect {
         txn.toAccountID = nil
         txn.isRefund = inflow
       }
+      txn.keepCleared(of: item.txn)
       return txn
 
     case .transfer:
@@ -86,6 +87,7 @@ public enum RuleEffect {
         txn.toAccountID = targetID
         txn.toAmountMinor = otherAmount
       }
+      txn.keepCleared(of: item.txn)
       return txn
     }
   }

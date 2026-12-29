@@ -241,6 +241,11 @@ extension AbacusDatabase {
         sql: #"CREATE INDEX IF NOT EXISTS "idx_debtSettlementLines_settlementID" ON "debtSettlementLines"("settlementID")"#)
       try db.execute(sql: #"CREATE INDEX IF NOT EXISTS "idx_debtSettlementLines_txnID" ON "debtSettlementLines"("txnID")"#)
     }
+    // R-CLR-3 (D78): converting a bank income to a transfer in place left its cleared flag on the
+    // other account's side. Data only; safe to run again.
+    migrator.registerMigration("v21: cleared flags on the bank's side") { db in
+      try ClearedBackfill.repairSwapped(db)
+    }
     return migrator
   }
 
