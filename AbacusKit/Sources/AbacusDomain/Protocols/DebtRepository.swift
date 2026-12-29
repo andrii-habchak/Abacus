@@ -17,6 +17,9 @@ public enum DebtRepositoryError: Error, Equatable, Sendable {
   case notDebtAccount
   /// The transaction is not a transfer between an own account and a debt account.
   case notDebtTransfer
+  /// R-DEBT-23: a settlement needs a loan and a payback of the same debt, each with a positive
+  /// amount no larger than what is still open on the transaction.
+  case invalidSettlement
 }
 
 /// Where a payment of mine goes (R-DEBT-19): the person's debt and the account of theirs that
@@ -123,6 +126,12 @@ public protocol DebtRepository: Sendable {
   /// again, without category.
   func unlinkTransfer(_ txnID: Txn.ID) async throws
 
+  /// R-DEBT-23: inserts or replaces a connection between loans and paybacks with its lines.
+  /// Throws `invalidSettlement`.
+  func save(_ settlement: DebtSettlement, lines: [DebtSettlementLine]) async throws
+  /// Disconnects: the transactions stay and are open again.
+  func deleteSettlement(_ id: DebtSettlement.ID) async throws
+
   /// R-DEBT-16: person names for autocomplete, prefix matches first (every name for blank text).
   func personNames(matching text: String) async throws -> [String]
 }
@@ -133,6 +142,13 @@ extension DebtRepository {
   public func transferToDebt(_ txnID: Txn.ID, to link: DebtLink) async throws -> DebtTransferResult {
     throw DebtRepositoryError.notLinkable
   }
+
+  /// Fakes without settlements.
+  public func save(_ settlement: DebtSettlement, lines: [DebtSettlementLine]) async throws {
+    throw DebtRepositoryError.invalidSettlement
+  }
+
+  public func deleteSettlement(_ id: DebtSettlement.ID) async throws { throw RepositoryError.notFound }
 
   public func unlinkTransfer(_ txnID: Txn.ID) async throws { throw DebtRepositoryError.notDebtTransfer }
 

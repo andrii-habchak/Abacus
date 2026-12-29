@@ -1,6 +1,6 @@
 # Abacus — tech assignment (TA)
 
-_Status: **v1.13 — agreed** (2026-11-17). All open questions closed (§9). Changes after this point
+_Status: **v1.14 — agreed** (2026-12-29). All open questions closed (§9). Changes after this point
 are recorded in §10._
 
 Requirement IDs (`R-…`) are stable: plans, commits and tests refer to them.
@@ -89,6 +89,18 @@ accounts, with as little manual entry as possible (bank and Saldo imports).
   of a transaction = main amount ± attached records. The same model covers splits (one card
   payment across several categories).
 - `R-TX-7` Edit, delete (with confirmation), duplicate.
+- `R-TX-8` (v1.14) **Salary paid through a payroll platform.** The bank statement shows only the payout,
+  net of the platform's transfer fee. A saved, positive income on an own account offers **"Add Deel
+  transaction"** in the editor when its category is Salary (or a subcategory of it) and it is not on the
+  platform account. A short prefilled window shows platform account (same currency as the income), fee
+  (25), fee category and date (that of the income), all editable; account and fee category are
+  remembered. *Create* does, in one database transaction: (1) a new income on the platform account of
+  payout + fee with the original category, description and event; (2) the existing transaction becomes a
+  transfer platform → bank **in place** (same id, fingerprints, import batch; its cleared mark moves to
+  the receiving side), sent = received = the payout, with the fee as an attached expense; (3) the
+  transfer links to the income (`payoutOfID`). The platform balance is unchanged by the pair. Both
+  sides show the link in the editor. Deleting the income clears the link. A repeated bank import does
+  not create the payout again.
 
 ### 3.5 Budget — `R-BUD`
 - `R-BUD-1` A **monthly budget**: a **total limit in a chosen currency** plus per-category
@@ -202,6 +214,25 @@ Answers "who owes me, whom do I owe, and how much".
 - `R-DEBT-22` **Transactions filter.** The Transactions list has a debt filter; selecting a debt, or
   "Show transactions" on a debt, selects all its linked accounts as removable chips (account filter
   alongside), so any account can be un-/selected.
+
+**v1.14 — connected loans and paybacks (D76).**
+- `R-DEBT-23` **Connection.** Loans and paybacks of one debt can be connected, many-to-many and across
+  currencies (e.g. three PLN loans with one EUR payback). A connection stores how much of each
+  transaction it closes; a transaction may be in several connections, never beyond its own amount.
+  "Loan" and "payback" follow the direction on the person's account, so it works both when I lent and
+  when I borrowed.
+- `R-DEBT-24` **Balance.** Closed amounts leave the **debt's** per-currency balances (the only
+  exception to "never netted" of `R-DEBT-18`), from the day of the connection's latest transaction.
+  Account balances never change. A debt whose balances all reach zero this way can be marked settled
+  (`R-DEBT-5`).
+- `R-DEBT-25` **Difference.** The two sides are compared at the rate of the latest payback's day. When
+  they differ the user chooses each time: *Fully paid back* (every selected amount closes) or *Keep the
+  rest open* (the smaller side closes fully, the larger one only up to the same value, oldest first).
+  Without a rate only *Fully paid back* is offered.
+- `R-DEBT-26` **Status per transaction:** open, partly paid back, paid back; derived, never stored. It
+  is separate from "settled", which stays a mark on the whole debt.
+- `R-DEBT-27` Disconnecting reopens the amounts. Deleting a connected transaction, or changing it so that
+  a closed amount no longer fits, removes the connection as a whole.
 
 ### 3.7 Exchange rates — `R-FX`
 - `R-FX-1` **Automatic:** on launch and then daily (and on demand via "Refresh rates") the app
@@ -1015,6 +1046,7 @@ No open questions.
 | 1.7 | 2026-10-27 | Debts (`R-DEBT`, owner interview, D51). |
 | 1.11 | 2026-10-30 | Refund links (`R-TX-4`), import bulk assignment and Category assignment tab, category re-assign and show-transactions, searchable category pickers, rule kind select and debt picker. |
 | 1.13 | 2026-11-17 | Recurring transactions, subscriptions, upcoming bills, forecast and forecast snapshots (`R-REC-1…22`, §4.8, migration v18); app lock (`R-LOCK-1…13`, §4.9). Recurring removed from out of scope and backlog. |
+| 1.14 | 2026-12-29 | Salary paid through a payroll platform (`R-TX-8`); connected loans and paybacks (`R-DEBT-23…27`); migration v20; account filter shows the currency tile and "N tx". |
 | 1.12 | 2026-11-03 | Reconciliation (`R-CLR-1…9`, §4.7, migration v19, D74): cleared flag per transaction side, Reconcile screen, stale pending holds and balance gaps at import; automatic snapshots (`R-SET-4`, N1). |
 | 1.10 | 2026-10-30 | Owner testing of 1.4.0: one total on widget and rows (`R-DEBT-21a`); debt filter chip and accounts menu rules (`R-DEBT-22`). |
 | 1.9 | 2026-10-30 | Accounts drive debts: one debt per person without currency, linked external/virtual accounts, transfers instead of record legs, edit/rename, debt filter on Transactions, sign display, widget (`R-DEBT-16…22`, D59–D61). |

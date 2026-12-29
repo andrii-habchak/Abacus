@@ -206,16 +206,21 @@ public struct DebtBook: Hashable, Sendable {
   public var txns: [TxnWithLines]
   /// Manual records of all debts.
   public var records: [DebtRecord]
+  /// Connected loans and paybacks (R-DEBT-23) and what each closes.
+  public var settlements: [DebtSettlement]
+  public var settlementLines: [DebtSettlementLine]
 
   public init(
     debts: [Debt] = [], links: [DebtAccountLink] = [], accounts: [Account] = [], txns: [TxnWithLines] = [],
-    records: [DebtRecord] = []
+    records: [DebtRecord] = [], settlements: [DebtSettlement] = [], settlementLines: [DebtSettlementLine] = []
   ) {
     self.debts = debts
     self.links = links
     self.accounts = accounts
     self.txns = txns
     self.records = records
+    self.settlements = settlements
+    self.settlementLines = settlementLines
   }
 
   public static let empty = DebtBook()

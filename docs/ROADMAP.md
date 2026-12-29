@@ -104,6 +104,10 @@ Status values: `proposed` (defaults below await the owner's approval), `approved
 | N6 | Reconciliation: cleared flag, statement-balance check, balance-continuity detection | M | TA text + approved prototypes; migration v19 reserved | done, merged 2026-11-03 (migration v19; `docs/status/N6.md`) |
 | N7 | App lock (Touch ID / password) | S | TA text; encryption follows N4 | done, merged 2026-11-17 (N7c: sheets and toolbar hidden while locked, queued messages, README; real Touch ID prompt for the owner, `docs/status/N7c.md`) |
 | N8 | Quick actions: ⌘K command palette, menu-bar quick add, Shortcuts / App Intents "add expense" | M | TA text + approved prototypes | deferred (owner, 2026-11-03) |
+| N10 | Salary paid through a payroll platform: "Add Deel transaction" (`R-TX-8`) | M | migration v20 | in progress (owner, 2026-12-29) |
+| N11 | Connected loans and paybacks (`R-DEBT-23…27`): N11a core, N11b UI | L | migration v20; UI needs an approved prototype | core in progress (owner, 2026-12-29) |
+| N12 | Account filter: currency tile, "N tx" (D75); date-independent real-data test | S | none | in progress (owner, 2026-12-29) |
+| N13 | Salary thresholds, raises and "salary vs expectation" chart (spec on branch `wp/N10-salary-spec`, written there as N10 with migration v20: both numbers are now taken) | M | owner review of the spec | proposed |
 
 Readiness: N1, N2, N3, N4 can start as soon as the owner approves them (nothing blocks them in the
 code). N5 to N8 first need requirements text and prototypes (design process, TA §6; no UI is built

@@ -63,6 +63,15 @@ struct BackupTests {
     transfer.categoryID = nil
     try await f.imports.commit(
       ImportCommit(batch: ImportBatch(source: .pko, fileName: "c38.csv"), updatedTxns: [transfer], absorbedOriginals: [income]))
+    // N11 (v20): a connection of a loan with a line.
+    try await f.database.write { db in
+      let settlement = DebtSettlement(debtID: debt.id)
+      let link = try DebtAccountLink.where { $0.debtID.eq(debt.id) }.fetchOne(db)!
+      try DebtSettlement.insert { settlement }.execute(db)
+      try DebtSettlementLine.insert {
+        DebtSettlementLine(settlementID: settlement.id, txnID: F.id(101), accountID: link.accountID, amountMinor: 20_00)
+      }.execute(db)
+    }
     // N6 (v19): a finished reconciliation.
     try await f.database.write { db in
       try Reconciliation.insert {

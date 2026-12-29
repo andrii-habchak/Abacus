@@ -207,6 +207,40 @@ extension AbacusDatabase {
         sql: #"CREATE INDEX IF NOT EXISTS "idx_reconciliations_accountID" ON "reconciliations"("accountID")"#)
       try ClearedBackfill.run(db)
     }
+    // R-TX-8 (N10) and R-DEBT-23 (N11): `txns.payoutOfID` links a payout transfer to its salary
+    // income; `debtSettlements` + lines connect loans and paybacks. Append-only and CloudKit-safe: a
+    // nullable column, two new tables, single primary keys, no UNIQUE, ON DELETE CASCADE only. The
+    // transaction and account of a line are plain ids, so a broken settlement is recognised and
+    // removed as a whole. Safe to run again (column checked, IF NOT EXISTS).
+    migrator.registerMigration("v20: payout links and debt settlements") { db in
+      if try !db.columns(in: "txns").contains(where: { $0.name == "payoutOfID" }) {
+        try db.execute(sql: #"ALTER TABLE "txns" ADD COLUMN "payoutOfID" TEXT"#)
+      }
+      try db.execute(sql: #"CREATE INDEX IF NOT EXISTS "idx_txns_payoutOfID" ON "txns"("payoutOfID") WHERE "payoutOfID" IS NOT NULL"#)
+      try db.execute(
+        sql: #"""
+          CREATE TABLE IF NOT EXISTS "debtSettlements" (
+            "id" TEXT PRIMARY KEY NOT NULL,
+            "debtID" TEXT NOT NULL REFERENCES "debts"("id") ON DELETE CASCADE,
+            "note" TEXT NOT NULL DEFAULT '',
+            "createdAt" TEXT NOT NULL
+          ) STRICT
+          """#)
+      try db.execute(
+        sql: #"""
+          CREATE TABLE IF NOT EXISTS "debtSettlementLines" (
+            "id" TEXT PRIMARY KEY NOT NULL,
+            "settlementID" TEXT NOT NULL REFERENCES "debtSettlements"("id") ON DELETE CASCADE,
+            "txnID" TEXT NOT NULL,
+            "accountID" TEXT NOT NULL,
+            "amountMinor" INTEGER NOT NULL
+          ) STRICT
+          """#)
+      try db.execute(sql: #"CREATE INDEX IF NOT EXISTS "idx_debtSettlements_debtID" ON "debtSettlements"("debtID")"#)
+      try db.execute(
+        sql: #"CREATE INDEX IF NOT EXISTS "idx_debtSettlementLines_settlementID" ON "debtSettlementLines"("settlementID")"#)
+      try db.execute(sql: #"CREATE INDEX IF NOT EXISTS "idx_debtSettlementLines_txnID" ON "debtSettlementLines"("txnID")"#)
+    }
     return migrator
   }
 

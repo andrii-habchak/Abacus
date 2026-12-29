@@ -236,6 +236,10 @@ public struct Txn: Hashable, Identifiable, Sendable, Codable {
   public var isCleared: Bool
   /// N6: transfers only: the same for the side on `toAccountID`; always false otherwise.
   public var isToCleared: Bool
+  /// R-TX-8: this transfer pays out the salary income with this id (the income sits on the payroll
+  /// platform's account, `accountID` here). Only a transfer may carry it. No foreign key
+  /// (CloudKit safe); the store clears a link whose income is gone or no longer matches.
+  public var payoutOfID: UUID?
 
   public init(
     id: UUID = UUID(), type: TxnType, occurredAt: Date, accountID: Account.ID,
@@ -245,7 +249,8 @@ public struct Txn: Hashable, Identifiable, Sendable, Codable {
     eventID: Event.ID? = nil, source: TxnSource = .manual, importBatchID: ImportBatch.ID? = nil,
     isPendingAtBank: Bool = false, createdAt: Date = Date(), bookedDay: String? = nil,
     debtRecordID: DebtRecord.ID? = nil, isBalanceCorrection: Bool = false, refundOfID: UUID? = nil,
-    isEstimatedTransferAmount: Bool = false, isCleared: Bool = false, isToCleared: Bool = false
+    isEstimatedTransferAmount: Bool = false, isCleared: Bool = false, isToCleared: Bool = false,
+    payoutOfID: UUID? = nil
   ) {
     self.id = id
     self.type = type
@@ -272,6 +277,7 @@ public struct Txn: Hashable, Identifiable, Sendable, Codable {
     self.isEstimatedTransferAmount = isEstimatedTransferAmount
     self.isCleared = isCleared
     self.isToCleared = isToCleared
+    self.payoutOfID = payoutOfID
   }
 
   /// A refund linked to the expense it returns (R-TX-4, C30).
