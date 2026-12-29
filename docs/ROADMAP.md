@@ -105,7 +105,7 @@ Status values: `proposed` (defaults below await the owner's approval), `approved
 | N7 | App lock (Touch ID / password) | S | TA text; encryption follows N4 | done, merged 2026-11-17 (N7c: sheets and toolbar hidden while locked, queued messages, README; real Touch ID prompt for the owner, `docs/status/N7c.md`) |
 | N8 | Quick actions: ⌘K command palette, menu-bar quick add, Shortcuts / App Intents "add expense" | M | TA text + approved prototypes | deferred (owner, 2026-11-03) |
 | N10 | Salary paid through a payroll platform: "Add Deel transaction" (`R-TX-8`) | M | migration v20 | done, merged 2026-12-29 (`docs/status/N10.md`) |
-| N11 | Connected loans and paybacks (`R-DEBT-23…27`): N11a core, N11b UI | L | migration v20; UI needs an approved prototype | N11a merged 2026-12-29 (`docs/status/N11a.md`); N11b waits for prototype approval |
+| N11 | Connected loans and paybacks (`R-DEBT-23…27`): N11a core, N11b UI | L | migration v20; UI needs an approved prototype | N11a merged 2026-12-29 (`docs/status/N11a.md`); N11b in progress (prototype approved, D77) |
 | N12 | Account filter: currency tile, "N tx" (D75); date-independent real-data test | S | none | done, merged 2026-12-29 (`docs/status/N12.md`) |
 | N13 | Salary thresholds, raises and "salary vs expectation" chart (spec on branch `wp/N10-salary-spec`, written there as N10 with migration v20: both numbers are now taken) | M | owner review of the spec | proposed |
 

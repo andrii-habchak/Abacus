@@ -231,7 +231,8 @@ Answers "who owes me, whom do I owe, and how much".
   Without a rate only *Fully paid back* is offered.
 - `R-DEBT-26` **Status per transaction:** open, partly paid back, paid back; derived, never stored. It
   is separate from "settled", which stays a mark on the whole debt.
-- `R-DEBT-27` Disconnecting reopens the amounts. Deleting a connected transaction, or changing it so that
+- `R-DEBT-27` Disconnecting reopens the amounts, and the debt itself when it was marked settled and its
+  balance is no longer zero (D77). Deleting a connected transaction, or changing it so that
   a closed amount no longer fits, removes the connection as a whole.
 
 ### 3.7 Exchange rates — `R-FX`
