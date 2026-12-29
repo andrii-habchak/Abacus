@@ -110,6 +110,7 @@ public struct SQLiteTxnRepository: TxnRepository {
       if let recordID = try Txn.find(id).fetchOne(db)?.debtRecordID {
         try DebtRecord.find(recordID).delete().execute(db)
         try RefundLinks.repair(db)
+        try DebtSettlements.repair(db)
         try ScheduledRules.reopenOrphans(db)
         return
       }
@@ -117,6 +118,7 @@ public struct SQLiteTxnRepository: TxnRepository {
       guard db.changesCount > 0 else { throw RepositoryError.notFound }
       // C30: refunds linked to the deleted expense become unlinked and keep their own category.
       try RefundLinks.repair(db)
+      try DebtSettlements.repair(db)
       // N5 (R-REC-7): an occurrence it paid is expected again.
       try ScheduledRules.reopenOrphans(db)
     }
@@ -131,6 +133,7 @@ public struct SQLiteTxnRepository: TxnRepository {
     try AttachedRecord.where { $0.txnID.eq(txnID) }.delete().execute(db)
     try insertLines(lines, txnID: txnID, db)
     try RefundLinks.repair(db)
+    try DebtSettlements.repair(db)
   }
 
   static func insertLines(_ lines: [AttachedRecord], txnID: Txn.ID, _ db: Database) throws {

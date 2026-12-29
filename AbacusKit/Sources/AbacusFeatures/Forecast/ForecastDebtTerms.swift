@@ -7,10 +7,12 @@ import Foundation
 /// sum as `Calc.netWorth`, computed from balances the caller already has (one query for many days).
 /// Also the `debts` argument of `ForecastSnapshotRepository.takeIfNeeded`.
 public enum ForecastDebtTerms {
+  /// Amounts closed by connected loans and paybacks are left out like there (R-DEBT-24).
   /// - Parameters:
   ///   - accountBalances: end-of-`day` balances of (at least) the linked accounts, account currency.
   public static func terms(
-    book: DebtBook, accountBalances: [Account.ID: Int64], currencies: [Account.ID: Currency], day: Day
+    book: DebtBook, accountBalances: [Account.ID: Int64], currencies: [Account.ID: Currency], day: Day,
+    closings: [DebtClosing]
   ) -> [Currency: Int64] {
     let counted = Set(book.debts.filter(\.countsInNetWorth).map(\.id))
     guard !counted.isEmpty else { return [:] }
@@ -18,6 +20,10 @@ public enum ForecastDebtTerms {
     for link in book.links where counted.contains(link.debtID) {
       guard let balance = accountBalances[link.accountID], let currency = currencies[link.accountID] else { continue }
       result[currency, default: 0] += balance
+    }
+    for closing in closings where counted.contains(closing.debtID) && closing.counts(through: day) {
+      guard accountBalances[closing.accountID] != nil, currencies[closing.accountID] != nil else { continue }
+      result[closing.currency, default: 0] += closing.adjustmentMinor
     }
     let dayString = day.string
     for record in book.records where counted.contains(record.debtID) && record.day <= dayString {
@@ -27,7 +33,7 @@ public enum ForecastDebtTerms {
   }
 
   /// Terms for each day of a balance series (the actual line of the overlay).
-  public static func terms(book: DebtBook, series: BalanceSeriesInput) -> [Day: [Currency: Int64]] {
+  public static func terms(book: DebtBook, series: BalanceSeriesInput, closings: [DebtClosing]) -> [Day: [Currency: Int64]] {
     guard book.debts.contains(where: \.countsInNetWorth) else { return [:] }
     var result: [Day: [Currency: Int64]] = [:]
     for (index, day) in series.days.enumerated() {
@@ -35,7 +41,8 @@ public enum ForecastDebtTerms {
       for link in book.links {
         if let values = series.balances[link.accountID], index < values.count { balances[link.accountID] = values[index] }
       }
-      let terms = terms(book: book, accountBalances: balances, currencies: series.currencies, day: day)
+      let terms = terms(book: book, accountBalances: balances, currencies: series.currencies, day: day,
+        closings: closings)
       if !terms.isEmpty { result[day] = terms }
     }
     return result

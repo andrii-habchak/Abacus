@@ -36,6 +36,7 @@ public struct SQLiteRuleRepository: RuleRepository {
         try Txn.upsert { Txn.Draft(txn) }.execute(db)
       }
       try RefundLinks.repair(db)
+      try DebtSettlements.repair(db)
     }
   }
 
@@ -45,6 +46,7 @@ public struct SQLiteRuleRepository: RuleRepository {
       try CategoryRule.upsert { CategoryRule.Draft(rule) }.execute(db)
       if rule.action == .debt {
         try Self.applyDebtRule(rule, records: records, calendar: calendar, db)
+        try DebtSettlements.repair(db)
         return
       }
       for record in records {
@@ -53,6 +55,7 @@ public struct SQLiteRuleRepository: RuleRepository {
         try RuleApplication.insert { RuleApplication.Draft(record) }.execute(db)
       }
       try RefundLinks.repair(db)
+      try DebtSettlements.repair(db)
     }
   }
 
@@ -104,6 +107,7 @@ public struct SQLiteRuleRepository: RuleRepository {
       }
       try RuleApplication.where { $0.ruleID.eq(ruleID) }.delete().execute(db)
       try RefundLinks.repair(db)
+      try DebtSettlements.repair(db)
       return result
     }
   }

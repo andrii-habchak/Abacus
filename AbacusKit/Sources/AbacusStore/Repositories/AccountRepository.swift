@@ -61,6 +61,7 @@ public struct SQLiteAccountRepository: AccountRepository {
       // N5 (R-REC-5): its scheduled items go too (their resolved history stays).
       try ScheduledRules.accountDeleted(id, db)
       try Account.find(id).delete().execute(db)
+      try DebtSettlements.repair(db)
     }
   }
 

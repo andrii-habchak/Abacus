@@ -17,7 +17,8 @@ public enum DebtLinking {
   ///
   /// Throws `notLinkable` for transfers and for transactions on an account that belongs to a
   /// debt itself, `amountUnknown` across currencies without an amount, `notDebtAccount` when the
-  /// given account is not linked to the debt.
+  /// given account is not linked to the debt. The caller runs `DebtSettlements.repair` once at the
+  /// end of its transaction (R-DEBT-27).
   @discardableResult
   public static func transfer(_ txnID: Txn.ID, to link: DebtLink, _ db: Database) throws -> DebtTransferResult {
     guard var txn = try Txn.find(txnID).fetchOne(db) else { throw RepositoryError.notFound }
@@ -161,10 +162,17 @@ public enum DebtLinking {
 extension SQLiteDebtRepository {
   @discardableResult
   public func transferToDebt(_ txnID: Txn.ID, to link: DebtLink) async throws -> DebtTransferResult {
-    try await database.write { db in try DebtLinking.transfer(txnID, to: link, db) }
+    try await database.write { db in
+      let result = try DebtLinking.transfer(txnID, to: link, db)
+      try DebtSettlements.repair(db)
+      return result
+    }
   }
 
   public func unlinkTransfer(_ txnID: Txn.ID) async throws {
-    try await database.write { db in try DebtLinking.unlinkTransfer(txnID, db) }
+    try await database.write { db in
+      try DebtLinking.unlinkTransfer(txnID, db)
+      try DebtSettlements.repair(db)
+    }
   }
 }

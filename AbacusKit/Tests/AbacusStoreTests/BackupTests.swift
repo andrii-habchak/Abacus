@@ -63,15 +63,15 @@ struct BackupTests {
     transfer.categoryID = nil
     try await f.imports.commit(
       ImportCommit(batch: ImportBatch(source: .pko, fileName: "c38.csv"), updatedTxns: [transfer], absorbedOriginals: [income]))
-    // N11 (v20): a connection of a loan with a line.
-    try await f.database.write { db in
-      let settlement = DebtSettlement(debtID: debt.id)
-      let link = try DebtAccountLink.where { $0.debtID.eq(debt.id) }.fetchOne(db)!
-      try DebtSettlement.insert { settlement }.execute(db)
-      try DebtSettlementLine.insert {
-        DebtSettlementLine(settlementID: settlement.id, txnID: F.id(101), accountID: link.accountID, amountMinor: 20_00)
-      }.execute(db)
-    }
+    // N11 (v20): the payment to the debt connected with a partial payback.
+    try await f.insert(F.income(103, "2026-03-05", 15_00, F.salary))
+    let accountID = try await debts.transferToDebt(F.id(103), to: DebtLink(personName: "Person A", debtID: debt.id)).accountID
+    let settlement = DebtSettlement(debtID: debt.id)
+    try await debts.save(
+      settlement,
+      lines: [101, 103].map {
+        DebtSettlementLine(settlementID: settlement.id, txnID: F.id($0), accountID: accountID, amountMinor: 15_00)
+      })
     // N6 (v19): a finished reconciliation.
     try await f.database.write { db in
       try Reconciliation.insert {

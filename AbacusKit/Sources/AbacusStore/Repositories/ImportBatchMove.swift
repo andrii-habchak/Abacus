@@ -93,6 +93,8 @@ extension SQLiteImportStore {
         try Self.trace(txn: id, batch: batchID, from: source, to: target, at: date, db)
       }
 
+      try DebtSettlements.repair(db)
+
       // The batch follows its rows once none of its own is left on the old account.
       let left = try Txn.where {
         $0.importBatchID.eq(batchID) && ($0.accountID.eq(source) || $0.toAccountID.eq(source))
