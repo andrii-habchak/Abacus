@@ -13,6 +13,8 @@ public struct ImportWizardDependencies: Sendable {
   /// C41: how many transactions each batch still has (the undo confirmation and its result say
   /// what is removed); nil = unknown.
   public var batchTransactionCounts: (@Sendable () async throws -> [ImportBatch.ID: Int])?
+  /// R-TX-8: how many salaries each batch's undo removes besides its own rows; nil = unknown.
+  public var payoutSalaryCounts: (@Sendable () async throws -> [ImportBatch.ID: Int])?
   /// C44: what "Move to another account" offers for a batch; nil = the action is not offered.
   public var movePlan: (@Sendable (ImportBatch.ID) async throws -> ImportMovePlan)?
   /// C44: moves transactions of a batch (batch, transactions, from account or nil = the batch's,
@@ -47,7 +49,7 @@ public struct ImportWizardDependencies: Sendable {
     converter: @escaping @Sendable () async -> (any CurrencyConverter)? = { nil }
   ) -> ImportWizardDependencies {
     let store = SQLiteImportStore(database: database, calendar: calendar)
-    return ImportWizardDependencies(
+    var dependencies = ImportWizardDependencies(
       pipeline: ImportPipeline(
         store: store,
         accounts: SQLiteAccountRepository(database: database, calendar: calendar),
@@ -60,6 +62,8 @@ public struct ImportWizardDependencies: Sendable {
       batchTransactionCounts: { try await store.transactionCounts() },
       movePlan: { try await store.movePlan($0) },
       moveBatch: { try await store.move($0, txnIDs: $1, from: $2, to: $3) })
+    dependencies.payoutSalaryCounts = { try await store.payoutSalaryCounts() }
+    return dependencies
   }
 }
 
