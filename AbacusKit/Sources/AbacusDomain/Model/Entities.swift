@@ -759,6 +759,10 @@ public enum SettingKey: String, CaseIterable, Sendable {
   case scheduledGraceDays
   /// Forecast horizon in days stored in forecast snapshots; default 90 (R-REC, N5 spec Q1).
   case forecastHorizonDays
+  /// "Add Deel transaction" (R-TX-8): the payroll platform's account and the fee category used last
+  /// (UUID strings).
+  case payoutAccountID
+  case payoutFeeCategoryID
 }
 
 @Table("appSettings")

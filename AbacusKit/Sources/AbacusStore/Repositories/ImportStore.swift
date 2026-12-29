@@ -226,7 +226,12 @@ public struct SQLiteImportStore: ImportStore {
   /// transactions it turned into transfers or completed (C38), then
   /// the accounts, categories and events the batch created that nothing else uses any more, and
   /// marks the batch undone. Field changes of settled holds and linked transactions stay.
+  ///
+  /// R-TX-8: a salary booked for a payout of the batch goes with it (it restates the deleted row, and
+  /// importing again brings the row back). An existing income the batch cleared and that became a
+  /// payout since keeps the payout and only loses the mark; one the batch settled is an income again.
   public func undo(_ batchID: ImportBatch.ID) async throws {
+    let calendar = self.calendar
     try await database.write { db in
       guard let batch = try ImportBatch.find(batchID).fetchOne(db) else { throw RepositoryError.notFound }
       guard !batch.isUndone else { return }
@@ -239,7 +244,8 @@ public struct SQLiteImportStore: ImportStore {
       // account included) go next; debts the batch created are removed below, once nothing is
       // left in them.
       try DebtRecord.where { $0.importBatchID.eq(batchID) }.delete().execute(db)
-      try Txn.where { $0.importBatchID.eq(batchID) }.delete().execute(db)
+      let salaries = try Payouts.incomes(ofBatch: batchID, db)
+      try Txn.where { $0.importBatchID.eq(batchID) || $0.id.in(salaries) }.delete().execute(db)
       try RefundLinks.repair(db)
       // N5 (R-REC-7): occurrences the batch's transactions paid are expected again.
       try ScheduledRules.reopenOrphans(db)
@@ -247,6 +253,17 @@ public struct SQLiteImportStore: ImportStore {
       // C38: transactions the batch turned into transfers (or completed) come back as they were.
       for snapshot in try ImportTxnSnapshot.where({ $0.batchID.eq(batchID) }).fetchAll(db) {
         guard let original = try? snapshot.txn() else { continue }
+        // R-TX-8: the snapshot is older than the payout made from this transaction.
+        if original.type != .transfer, var payout = try Txn.find(original.id).fetchOne(db), payout.payoutOfID != nil {
+          if snapshot.kind == .flags, !original.isPendingAtBank, original.amountMinor == payout.amountMinor {
+            payout.isToCleared = original.isCleared
+            payout.bookedDay = original.bookedDay
+            payout.occurredAt = original.occurredAt
+            try Txn.upsert { Txn.Draft(payout) }.execute(db)
+            continue
+          }
+          try Payouts.revert(payout, calendar: calendar, db)
+        }
         let exists = try Txn.find(original.id).fetchCount(db) > 0
         switch snapshot.kind {
         case .full:
@@ -324,6 +341,7 @@ public struct SQLiteImportStore: ImportStore {
   /// How many of the batch's transactions another batch absorbed or completed (it holds a snapshot of them).
   private static func heldByLaterImports(_ batchID: ImportBatch.ID, _ db: Database) throws -> Int {
     let own = Set(try Txn.where { $0.importBatchID.eq(batchID) }.select(\.id).fetchAll(db))
+      .union(try Payouts.incomes(ofBatch: batchID, db))
     guard !own.isEmpty else { return 0 }
     let held = try ImportTxnSnapshot.where { $0.batchID.neq(batchID) }.fetchAll(db)
     return Set(held.map(\.txnID)).intersection(own).count

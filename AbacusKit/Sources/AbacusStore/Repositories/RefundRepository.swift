@@ -291,7 +291,9 @@ enum RefundLinks {
   /// - a link on a row that is not an expense refund is cleared, and so is a link whose original
   ///   is gone or is no longer an expense that is not a refund (deleted, converted to a transfer
   ///   or a debt leg, marked as refund);
-  /// - a linked refund takes its original's category (reports net it there).
+  /// - a linked refund takes its original's category (reports net it there);
+  /// - a payout link (R-TX-8) on a row that is not a transfer, or whose salary is gone or no longer an
+  ///   income on the transfer's from-account, is cleared.
   static func repair(_ db: Database) throws {
     try db.execute(
       sql: #"""
@@ -306,6 +308,14 @@ enum RefundLinks {
         UPDATE "txns" SET "categoryID" = (SELECT "o"."categoryID" FROM "txns" AS "o" WHERE "o"."id" = "txns"."refundOfID")
         WHERE "refundOfID" IS NOT NULL AND "categoryID" IS NOT
           (SELECT "o"."categoryID" FROM "txns" AS "o" WHERE "o"."id" = "txns"."refundOfID")
+        """#)
+    try db.execute(
+      sql: #"""
+        UPDATE "txns" SET "payoutOfID" = NULL WHERE "payoutOfID" IS NOT NULL AND (
+          "type" <> 'transfer' OR "debtRecordID" IS NOT NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM "txns" AS "s" WHERE "s"."id" = "txns"."payoutOfID" AND "s"."type" = 'income'
+            AND NOT "s"."isRefund" AND "s"."accountID" = "txns"."accountID"))
         """#)
   }
 }
