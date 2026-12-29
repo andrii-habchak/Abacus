@@ -2,6 +2,33 @@
 
 All notable changes to Abacus. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.8.0] — Unreleased
+
+Opening this version updates the database (migrations v18: scheduled items and forecast snapshots, and v20: salary
+payout links and connected debts); back up `abacus.sqlite` first.
+
+### Added
+
+- Salaries paid through a payroll platform: "Add Deel transaction…" on a saved salary books the salary on the
+  platform's account and turns the bank income into a transfer with its fee; the two are linked.
+- Debts: "Connect payback…" connects loans with the transactions that paid them back, across currencies and many
+  to many. A difference is either dropped or kept open. Connections card on the Debts tab, "Paid back" and
+  "Partly paid back" badges in the list, the other side named in the editor.
+- Upcoming: scheduled bills and other recurring items, suggestions from past transactions, a dashboard widget and
+  a cash-flow forecast.
+- App lock with Touch ID or the Mac password (Settings › Security).
+
+### Changed
+
+- The account filter shows the currency tile of the Accounts page and "N tx" for the number of transactions.
+- The app reloads after `abacus-mcp` or `abacus-import` changed the database.
+- Disconnecting a payback reopens a settled debt that is no longer at zero.
+- "Undo import" says when it also removes a salary added with "Add Deel transaction".
+
+### Fixed
+
+- `abacus-import` reports usage errors instead of crashing.
+
 ## [1.7.0] — Unreleased
 
 Opening this version updates the database (migration v19: cleared flags and finished reconciliations); back up
