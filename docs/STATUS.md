@@ -1,8 +1,15 @@
 # Status
 
-_Last updated: 2026-10-30 (orchestrator)_
+_Last updated: 2026-12-29 (orchestrator)_
 
 ## Now
+
+_Updated 2026-12-29 (orchestrator)._ **Owner requests N10–N12** (`docs/ROADMAP.md`, D75, D76, TA v1.14).
+Merged: contracts and **migration v20** (`txns.payoutOfID`, `debtSettlements`, `debtSettlementLines`), N12 account
+filter (currency tile, "N tx"). Gate green: 1,358 tests with real samples, app build. Running: N10 (`wp/N10-payout`,
+"Add Deel transaction"), N11a (`wp/N11a-debt-connections`, core of connected loans and paybacks). N11b (its UI) waits for
+the owner's approval of the prototype shown in chat. The next build the owner runs applies v20: back up `abacus.sqlite`
+first. If the default `build.noindex` fails with SwiftSyntax module errors, build into a fresh folder under it.
 
 _Updated 2026-11-18 00:00 CET (orchestrator, run finished)._ **Roadmap N1–N7 is merged on `main`** (N8 deferred).
 No lane is running. Gate green after the last merge: 1,355 tests with real samples, app build.
