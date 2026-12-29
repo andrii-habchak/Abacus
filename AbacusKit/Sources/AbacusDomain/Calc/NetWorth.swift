@@ -90,7 +90,7 @@ extension Calc {
     let active = accounts.filter { !$0.isArchived || linked.contains($0.id) }
     let timeline = LedgerTimeline(accounts: active, txns: txns, calendar: calendar)
     return netWorth(
-      timeline: timeline, debts: debts, currency: currency, converter: converter, through: day, rateDate: rateDate)
+      timeline: timeline, debts: debts, closings: debtClosings(debts, calendar: calendar), currency: currency, converter: converter, through: day, rateDate: rateDate)
   }
 
   /// The monthly net-worth chart (R-HOME-1): `monthEnds` points at the ends of the months
@@ -103,23 +103,26 @@ extension Calc {
     let linked = debts.linkedAccountIDs
     let active = accounts.filter { !$0.isArchived || linked.contains($0.id) }
     let timeline = LedgerTimeline(accounts: active, txns: txns, calendar: calendar)
+    let closings = debtClosings(debts, calendar: calendar)
     var points: [NetWorthPoint] = []
     let thisMonth = today.yearMonth
     for back in stride(from: monthEnds, through: 1, by: -1) {
       let end = thisMonth.adding(months: -back).lastDay(calendar: calendar)
       let value = netWorth(
-        timeline: timeline, debts: debts, currency: currency, converter: converter, through: end, rateDate: .day(end))
+        timeline: timeline, debts: debts, closings: closings, currency: currency, converter: converter, through: end,
+        rateDate: .day(end))
       points.append(NetWorthPoint(day: end, isToday: false, netWorth: value))
     }
     let now = netWorth(
-      timeline: timeline, debts: debts, currency: currency, converter: converter, through: today, rateDate: .latest)
+      timeline: timeline, debts: debts, closings: closings, currency: currency, converter: converter, through: today,
+      rateDate: .latest)
     points.append(NetWorthPoint(day: today, isToday: true, netWorth: now))
     return NetWorthSeries(points: points)
   }
 
   static func netWorth(
-    timeline: LedgerTimeline, debts book: DebtBook = .empty, currency: Currency, converter: some CurrencyConverter,
-    through day: Day?, rateDate: RateDate
+    timeline: LedgerTimeline, debts book: DebtBook, closings: [DebtClosing], currency: Currency,
+    converter: some CurrencyConverter, through day: Day?, rateDate: RateDate
   ) -> NetWorth {
     let balances = timeline.balances(through: day)
     var gaps = Unconverted()
@@ -144,7 +147,7 @@ extension Calc {
     var debtValues: [DebtValue] = []
     let counted = book.debts.filter(\.countsInNetWorth)
     if !counted.isEmpty {
-      let perDebt = debtBalances(book, accountBalances: balances, through: day)
+      let perDebt = debtBalances(book, accountBalances: balances, closings: closings, through: day)
       for debt in counted {
         for balance in perDebt[debt.id] ?? [] where balance.minorUnits != 0 {
           let converted = convert(

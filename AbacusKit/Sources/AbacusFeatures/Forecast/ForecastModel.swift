@@ -110,7 +110,8 @@ public final class ForecastModel {
       let series = try await dependencies.balances([today])
       balancesToday = series.balances.compactMapValues(\.first)
       debtTermsToday = ForecastDebtTerms.terms(
-        book: book, accountBalances: balancesToday, currencies: currencies, day: today)
+        book: book, accountBalances: balancesToday, currencies: currencies, day: today,
+        closings: Calc.debtClosings(book, calendar: dependencies.format.calendar))
       items = try await dependencies.items.items()
       occurrences = try await dependencies.occurrences.occurrences(itemID: nil)
       resolved = try await dependencies.occurrences.resolvedKeys()
@@ -180,7 +181,8 @@ public final class ForecastModel {
     }
     let debts = ForecastDebtTerms.terms(
       book: book,
-      series: .init(days: series.days, currencies: currencies, balances: series.balances))
+      series: .init(days: series.days, currencies: currencies, balances: series.balances),
+      closings: Calc.debtClosings(book, calendar: dependencies.format.calendar))
     actual = ActualDailyBalances(days: series.days, currencies: accountCurrencies, balances: balances, debts: debts)
   }
 

@@ -47,23 +47,32 @@ extension Calc {
   /// (opening balance + transactions) plus manual records of that currency. Currencies a debt
   /// touches (an account or a record) are listed even at zero, in display order; a debt without
   /// accounts or records has an empty list. With `day`, only what happened on or before it.
+  ///
+  /// The one exception to "never netted" (R-DEBT-24): amounts closed by a connection of loans and
+  /// paybacks leave the balance, from the day of the connection's latest transaction.
   public static func debtBalances(
     _ book: DebtBook, through day: Day? = nil, calendar: Calendar = .current
   ) -> [Debt.ID: [Money]] {
     let timeline = LedgerTimeline(accounts: book.accounts, txns: book.txns, calendar: calendar)
     return debtBalances(
-      book, accountBalances: timeline.balances(through: day), through: day)
+      book, accountBalances: timeline.balances(through: day), closings: debtClosings(book, calendar: calendar),
+      through: day)
   }
 
-  /// `debtBalances` over account balances computed by the caller (net worth shares its timeline).
+  /// `debtBalances` over account balances and closings computed by the caller (net worth shares
+  /// its timeline between days).
   static func debtBalances(
-    _ book: DebtBook, accountBalances: [Account.ID: Money], through day: Day?
+    _ book: DebtBook, accountBalances: [Account.ID: Money], closings: [DebtClosing], through day: Day?
   ) -> [Debt.ID: [Money]] {
     let dayString = day?.string
     var sums: [Debt.ID: [Currency: Int64]] = [:]
     for link in book.links {
       guard let balance = accountBalances[link.accountID] else { continue }
       sums[link.debtID, default: [:]][balance.currency, default: 0] += balance.minorUnits
+    }
+    // R-DEBT-24. An account the caller has no balance for adds nothing, so nothing closes on it.
+    for closing in closings where accountBalances[closing.accountID] != nil && closing.counts(through: day) {
+      sums[closing.debtID, default: [:]][closing.currency, default: 0] += closing.adjustmentMinor
     }
     for record in book.records {
       if let dayString, record.day > dayString { continue }
