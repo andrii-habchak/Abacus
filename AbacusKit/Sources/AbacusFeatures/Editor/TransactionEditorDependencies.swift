@@ -32,6 +32,8 @@ public struct TransactionEditorDependencies: Sendable {
   public var moves: (any TxnMoveReading)?
   /// "Add Deel transaction" and the salary/payout connection (R-TX-8); nil = not offered.
   public var payouts: (any PayoutRepository)?
+  /// The loans and paybacks a transaction is connected with (R-DEBT-23); nil = not shown.
+  public var debts: (any DebtRepository)?
   public var calendar: Calendar
   /// Date and time a new transaction starts with.
   public var now: @Sendable () -> Date

@@ -25,6 +25,9 @@ enum TxnPalette {
     case .event: (dynamic(light: 0x5B34A8, dark: 0xCDB4FF), dynamic(light: 0xEFE8FB, dark: 0x35265A))
     case .debt: (dynamic(light: 0x0A4FA8, dark: 0xA9CBFF), dynamic(light: 0xEAF2FD, dark: 0x13325C))
     case .correction: (dynamic(light: 0x8A2B5B, dark: 0xFFB3D6), dynamic(light: 0xFBE6F0, dark: 0x4A1F36))
+    case .paidBack: badge(.refund)
+    case .partlyPaidBack: badge(.pending)
+    case .open: badge(.moved)
     case .moved: (dynamic(light: 0x4A4A50, dark: 0xD0D0D6), dynamic(light: 0xEDEDF1, dark: 0x3A3A3D))
     }
   }

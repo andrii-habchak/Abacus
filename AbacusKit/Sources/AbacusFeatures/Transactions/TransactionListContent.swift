@@ -41,9 +41,24 @@ public struct TransactionListContent: Equatable, Sendable {
   }
 
   public struct Badge: Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case pending, refund, event, debt, moved, correction }
+    public enum Kind: Hashable, Sendable { case pending, refund, event, debt, moved, correction, open, partlyPaidBack, paidBack }
     public var kind: Kind
     public var label: String
+
+    public init(kind: Kind, label: String) {
+      self.kind = kind
+      self.label = label
+    }
+
+    /// R-DEBT-26.
+    public init(_ status: DebtPaybackStatus) {
+      let kind: Kind = switch status {
+      case .open: .open
+      case .partlyPaidBack: .partlyPaidBack
+      case .paidBack: .paidBack
+      }
+      self.init(kind: kind, label: status.title)
+    }
   }
 
   /// The category tile at the start of a row.
@@ -283,10 +298,11 @@ public struct TransactionListContent: Equatable, Sendable {
 
     /// Content for the first `rows` (a page, or all of them).
     public func content(
-      rows: [TxnWithLines], refundLinks: RefundLinkSummary = RefundLinkSummary(), moves: [Txn.ID: TxnMove] = [:]
+      rows: [TxnWithLines], refundLinks: RefundLinkSummary = RefundLinkSummary(), moves: [Txn.ID: TxnMove] = [:],
+      paybacks: [Txn.ID: DebtPaybackStatus] = [:]
     ) -> TransactionListContent {
       var content = TransactionListContent(days: [], totals: totals, format: format)
-      append(rows, refundLinks: refundLinks, moves: moves, to: &content)
+      append(rows, refundLinks: refundLinks, moves: moves, paybacks: paybacks, to: &content)
       return content
     }
 
@@ -294,13 +310,14 @@ public struct TransactionListContent: Equatable, Sendable {
     /// boundary may fall inside a day), otherwise new sections start.
     public func append(
       _ rows: [TxnWithLines], refundLinks: RefundLinkSummary = RefundLinkSummary(), moves: [Txn.ID: TxnMove] = [:],
-      to content: inout TransactionListContent
+      paybacks: [Txn.ID: DebtPaybackStatus] = [:], to content: inout TransactionListContent
     ) {
       let dates = RefundNoteDates(calendar: calendar, locale: format.locale)
       for item in rows {
         let day = Day(item.txn.occurredAt, calendar: calendar)
         var row = TransactionListContent.row(item, reference: reference, calendar: calendar, format: format)
         refundNote(for: item.txn, links: refundLinks, dates: dates, into: &row)
+        if let status = paybacks[item.txn.id] { row.badges.append(Badge(status)) }
         if let move = moves[item.txn.id] { movedNote(move, dates: dates, into: &row) }
         if let last = content.days.indices.last, content.days[last].day == day {
           content.days[last].rows.append(row)

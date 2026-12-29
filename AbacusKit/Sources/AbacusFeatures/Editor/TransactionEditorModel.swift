@@ -113,6 +113,7 @@ public final class TransactionEditorModel {
         await loadRefundOfLabel()
         await loadMovedNote(id)
         await loadPayoutInfo(id)
+        await loadConnectionLink(id)
         loadedDraft = draft
       } catch {
         errorMessage = "Couldn't load the transaction."
@@ -338,15 +339,70 @@ public final class TransactionEditorModel {
 
   /// Shows the other transaction of the pair in this sheet.
   public func openPayoutLink() async {
-    guard canUsePayout, let link = payoutInfo.link else { return }
-    mode = .edit(link.txnID)
+    guard let link = payoutInfo.link else { return }
+    await open(link.txnID)
+  }
+
+  /// Another stored transaction in this sheet, in place of the present one.
+  private func open(_ id: Txn.ID) async {
+    guard canUsePayout else { return }
+    mode = .edit(id)
     isLoaded = false
     errorMessage = nil
     storedFingerprint = nil
     loadedDraft = nil
     movedNote = nil
     payoutInfo = PayoutInfo()
+    connectionLink = nil
     await load()
+  }
+
+  // MARK: Connected loans and paybacks (R-DEBT-23)
+
+  /// The other side of the stored transaction's connections, read-only.
+  public struct ConnectionLink: Equatable, Sendable {
+    /// "Paid back by Transfer from Anna · 430.00 EUR · 20 Dec 2026, and 1 more".
+    public let text: String
+    /// The other transaction when there is only one.
+    public let openID: Txn.ID?
+  }
+
+  public private(set) var connectionLink: ConnectionLink?
+
+  private func loadConnectionLink(_ id: Txn.ID) async {
+    connectionLink = nil
+    guard let debts = dependencies.debts, let book = try? await debts.book(), !book.settlements.isEmpty else { return }
+    let format = ManageFormat(locale: moneyFormat.locale, calendar: calendar)
+    for debt in book.debts {
+      let movements = Calc.debtMovements(book, debtID: debt.id, calendar: calendar)
+      guard movements.contains(where: { $0.key.txnID == id && !$0.settlementIDs.isEmpty }) else { continue }
+      var isLoan = false
+      var others: [Txn.ID: DebtConnection.Item] = [:]
+      for connection in book.connections(among: movements) {
+        if connection.loans.contains(where: { $0.id.txnID == id }) {
+          isLoan = true
+          for item in connection.paybacks { others[item.id.txnID] = item }
+        } else if connection.paybacks.contains(where: { $0.id.txnID == id }) {
+          for item in connection.loans { others[item.id.txnID] = item }
+        }
+      }
+      others[id] = nil
+      let sorted = others.values.sorted { ($0.occurredAt, $0.id.txnID.uuidString) < ($1.occurredAt, $1.id.txnID.uuidString) }
+      guard let first = sorted.first else { return }
+      let isPartly = Calc.debtPaybackStatuses(movements)[id] == .partlyPaidBack
+      let start = !isLoan ? "Pays back" : isPartly ? "Partly paid back by" : "Paid back by"
+      let more = sorted.count > 1 ? ", and \(sorted.count - 1) more" : ""
+      connectionLink = ConnectionLink(
+        text: "\(start) \(first.title ?? "a transaction") · \(format.codeMoney(first.total)) · "
+          + first.occurredAt.formatted(Self.dayFormat) + more,
+        openID: sorted.count == 1 ? first.id.txnID : nil)
+      return
+    }
+  }
+
+  public func openConnectionLink() async {
+    guard let id = connectionLink?.openID else { return }
+    await open(id)
   }
 
   // MARK: Refund of (R-TX-4, C30)
@@ -1000,6 +1056,7 @@ public final class TransactionEditorModel {
     mode = .new
     loadedDraft = nil
     payoutInfo = PayoutInfo()
+    connectionLink = nil
     draft.id = UUID()
     draft.stored = nil
     clearRefundOriginal()

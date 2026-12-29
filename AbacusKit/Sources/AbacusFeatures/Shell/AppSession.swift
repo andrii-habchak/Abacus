@@ -147,6 +147,10 @@ public final class AppSession {
       await self.dashboard.load()
       await self.reloadManageScreens()
     }
+    // "Connect Payback…" on a transaction (R-DEBT-23): the Debts tab's window, over the list.
+    transactions.makeConnection = { [weak self] debtID, editing, txnID in
+      self?.debts.connectionModel(debtID: debtID, editing: editing, preselecting: txnID)
+    }
     // "Show transactions" on a debt opens Transactions filtered by it (R-DEBT-22).
     self.debts.onShowTransactions = { [weak self] id in self?.showTransactions(ofDebt: id) }
     // A debt leg opened from the transaction list shows its debt (R-DEBT-3).
@@ -229,6 +233,7 @@ public final class AppSession {
     editor.refunds = refunds
     editor.payouts = SQLitePayoutRepository(database: database, calendar: calendar, now: now)
     editor.moves = SQLiteImportStore(database: database, calendar: calendar)
+    editor.debts = SQLiteDebtRepository(database: database, calendar: calendar)
     // An old day picked in the editor loads its rates (R-EDIT-4, R-FX-1).
     editor.requestRates = { days in
       await refresher.ensureRates(for: days)

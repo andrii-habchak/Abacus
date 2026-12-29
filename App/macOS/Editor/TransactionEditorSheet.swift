@@ -247,6 +247,19 @@ struct EditorHeader: View {
         .font(.system(size: 12))
         .controlSize(.small)
       }
+      if let link = model.connectionLink {
+        // R-DEBT-23: the loans or paybacks it is connected with; changed on the Debts tab.
+        HStack(spacing: 8) {
+          Text(link.text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(link.text)
+          if link.openID != nil {
+            Button("Open") { Task { await model.openConnectionLink() } }
+              .disabled(!model.canUsePayout)
+              .help(model.payoutHint ?? "Show the other transaction")
+          }
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+      }
       if let moved = model.movedNote {
         // C48: the transaction came with an import batch that was moved to another account.
         EditorHint(text: moved)

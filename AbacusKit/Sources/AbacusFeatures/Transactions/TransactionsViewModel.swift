@@ -64,6 +64,25 @@ public final class TransactionsViewModel {
   /// Accounts linked to a debt (external or virtual), read on `load()` and after a change here.
   @ObservationIgnored private var debtAccountIDs: Set<Account.ID> = []
 
+  /// What connections say about a transaction on a debt's account (R-DEBT-26).
+  struct DebtRowInfo: Sendable {
+    var debtID: Debt.ID
+    var status: DebtPaybackStatus
+    var hasOpenAmount: Bool
+    /// The latest connection it is in.
+    var settlementID: DebtSettlement.ID?
+    var isDebtSettled: Bool
+  }
+
+  /// For every transaction of every debt, read once per load; nil until a loaded row touches a
+  /// debt's account.
+  @ObservationIgnored private var debtRows: [Txn.ID: DebtRowInfo]?
+  /// The open "Connect payback" window; nil when closed.
+  public var connection: DebtConnectionModel?
+  /// Builds the window's model on the Debts tab's data (debt, edited connection, preselected
+  /// transaction); nil = not offered.
+  @ObservationIgnored public var makeConnection: (@MainActor (Debt.ID, DebtSettlement.ID?, Txn.ID?) -> DebtConnectionModel?)?
+
   /// The "Transfer to debt account" sheet; nil when closed.
   public var debtDraft: DebtLinkDraft?
   /// The transaction the sheet converts.
@@ -177,7 +196,7 @@ public final class TransactionsViewModel {
     generation += 1
     let current = generation
     guard let query = query else {
-      apply(page: [], summary: TxnListSummary(), generation: current, query: nil, links: RefundLinkSummary(), moves: [:])
+      apply(page: [], summary: TxnListSummary(), generation: current, query: nil, links: RefundLinkSummary(), moves: [:], debtRows: nil)
       await loadFacets()
       return
     }
@@ -189,7 +208,10 @@ public final class TransactionsViewModel {
       let (fetched, sum) = try await (page, aggregate)
       let links = await links(for: fetched)
       let moves = await moveTraces(for: fetched)
-      apply(page: fetched, summary: sum, generation: current, query: query, links: links, moves: moves, limit: limit)
+      let debtRows = await readDebtRows(for: fetched)
+      apply(
+        page: fetched, summary: sum, generation: current, query: query, links: links, moves: moves, debtRows: debtRows,
+        limit: limit)
     } catch {
       guard current == generation else { return }
       isLoading = false
@@ -259,14 +281,58 @@ public final class TransactionsViewModel {
     return (try? await moveReader.moves(for: page.map(\.txn.id))) ?? [:]
   }
 
+  /// The connections' view of every debt transaction, off the main actor; nil when no row of the
+  /// page is on a debt's account, so lists without debts pay nothing.
+  private func readDebtRows(for page: [TxnWithLines]) async -> [Txn.ID: DebtRowInfo]? {
+    guard let debts, page.contains(where: { touchesDebt($0.txn) }), let book = try? await debts.book() else { return nil }
+    let calendar = self.calendar
+    return await Task.detached { Self.debtRows(book, calendar: calendar) }.value
+  }
+
+  private func touchesDebt(_ txn: Txn) -> Bool {
+    debtAccountIDs.contains(txn.accountID) || txn.toAccountID.map(debtAccountIDs.contains) == true
+  }
+
+  nonisolated static func debtRows(_ book: DebtBook, calendar: Calendar) -> [Txn.ID: DebtRowInfo] {
+    var rows: [Txn.ID: DebtRowInfo] = [:]
+    for debt in book.debts {
+      let movements = Calc.debtMovements(book, debtID: debt.id, calendar: calendar)
+      let statuses = Calc.debtPaybackStatuses(movements)
+      for movement in movements {
+        let id = movement.key.txnID
+        // A transfer between two people's accounts belongs to the first debt that has it.
+        if let known = rows[id], known.debtID != debt.id { continue }
+        rows[id] = DebtRowInfo(
+          debtID: debt.id, status: statuses[id] ?? .open,
+          hasOpenAmount: movement.openMinor > 0 || rows[id]?.hasOpenAmount == true,
+          settlementID: movement.settlementIDs.last ?? rows[id]?.settlementID, isDebtSettled: debt.isSettled)
+      }
+    }
+    return rows
+  }
+
+  /// The badges: Paid back and Partly paid back always, Open only while a debt filter is on (else
+  /// every loan would carry one) and the debt is not settled.
+  private func paybackBadges(for page: [TxnWithLines]) -> [Txn.ID: DebtPaybackStatus] {
+    guard let debtRows else { return [:] }
+    let showsOpen = filters.isDebtFiltered
+    var badges: [Txn.ID: DebtPaybackStatus] = [:]
+    for row in page {
+      guard let info = debtRows[row.txn.id] else { continue }
+      if info.status != .open || (showsOpen && !info.isDebtSettled) { badges[row.txn.id] = info.status }
+    }
+    return badges
+  }
+
   private func apply(
     page fetched: [TxnWithLines], summary sum: TxnListSummary, generation current: Int, query: TxnQuery?,
-    links: RefundLinkSummary, moves: [Txn.ID: TxnMove], limit: Int? = nil
+    links: RefundLinkSummary, moves: [Txn.ID: TxnMove], debtRows: [Txn.ID: DebtRowInfo]?, limit: Int? = nil
   ) {
     guard current == generation else { return }
     loadedQuery = query
     refundLinks = links
     moveTraces = moves
+    self.debtRows = debtRows
     rows = fetched
     summary = sum
     exhausted = limit.map { fetched.count < $0 } ?? true
@@ -289,6 +355,7 @@ public final class TransactionsViewModel {
     let fetched = try? await transactions.page(matching: query, offset: offset, limit: pageSize)
     let pageLinks = await links(for: fetched ?? [])
     let pageMoves = await moveTraces(for: fetched ?? [])
+    let pageDebtRows = debtRows == nil ? await readDebtRows(for: fetched ?? []) : nil
     isLoadingMore = false
     guard current == generation, let fetched, rows.count == offset else { return }
     if fetched.count < pageSize { exhausted = true }
@@ -296,7 +363,9 @@ public final class TransactionsViewModel {
     rows += fetched
     refundLinks.merge(pageLinks)
     moveTraces.merge(pageMoves) { _, new in new }
-    builder.append(fetched, refundLinks: pageLinks, moves: pageMoves, to: &content)
+    if let pageDebtRows { debtRows = pageDebtRows }
+    builder.append(
+      fetched, refundLinks: pageLinks, moves: pageMoves, paybacks: paybackBadges(for: fetched), to: &content)
     updateLoadMoreTrigger()
   }
 
@@ -326,7 +395,7 @@ public final class TransactionsViewModel {
       includeUncategorised: filters.includeUncategorised,
       refundsReduceSpending: refundsReduceSpending, calendar: calendar)
     builder = newBuilder
-    content = newBuilder.content(rows: rows, refundLinks: refundLinks, moves: moveTraces)
+    content = newBuilder.content(rows: rows, refundLinks: refundLinks, moves: moveTraces, paybacks: paybackBadges(for: rows))
     updateLoadMoreTrigger()
   }
 
@@ -715,6 +784,25 @@ public final class TransactionsViewModel {
     await loadDebtAccounts()
     await reload()
     await onDataChange?()
+  }
+
+  // MARK: Connected loans and paybacks (R-DEBT-23, R-DEBT-26)
+
+  /// "Connect Payback…" for a transaction with an open amount, "Edit Connection…" for one that is
+  /// closed already; nil when it touches no debt or the debt is settled (reopen it first).
+  public func connectTitle(_ id: Txn.ID) -> String? {
+    guard makeConnection != nil, let info = debtRows?[id], !info.isDebtSettled else { return nil }
+    if info.hasOpenAmount { return "Connect Payback…" }
+    return info.settlementID == nil ? nil : "Edit Connection…"
+  }
+
+  /// Opens the window with the transaction ticked, or on the connection that closed it.
+  public func beginConnect(_ id: Txn.ID) {
+    guard connectTitle(id) != nil, let info = debtRows?[id] else { return }
+    let model = info.hasOpenAmount
+      ? makeConnection?(info.debtID, nil, id) : makeConnection?(info.debtID, info.settlementID, nil)
+    model?.onClose = { [weak self] in self?.connection = nil }
+    connection = model
   }
 
   // MARK: Refund links (R-TX-4, C30)
