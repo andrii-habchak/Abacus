@@ -233,25 +233,14 @@ struct AccountRowView: View {
         .background(groupColor, in: .rect(cornerRadius: 8))
         .accessibilityHidden(true)
     } else {
-      Text(row.symbol)
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 30, height: 30)
-        .background(tileColor, in: .rect(cornerRadius: 8))
-        .opacity(row.isArchived ? 0.45 : 1)
-        .accessibilityHidden(true)
+      AccountTile(
+        symbol: row.symbol, colorHex: row.colorHex, isLiability: row.isLiability, isArchived: row.isArchived)
     }
   }
 
   /// The group's colour, or grey.
   private var groupColor: Color {
     ColorPalette.rgb(row.colorHex) != nil ? ManagePalette.hex(row.colorHex) : Color.secondary
-  }
-
-  /// The account's colour (R-MGMT-7); without one, blue for assets and red for liabilities.
-  private var tileColor: Color {
-    if ColorPalette.rgb(row.colorHex) != nil { return ManagePalette.hex(row.colorHex) }
-    return row.isLiability ? ManagePalette.liability : ManagePalette.asset
   }
 }
 

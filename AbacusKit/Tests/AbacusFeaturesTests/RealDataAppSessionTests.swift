@@ -71,8 +71,16 @@ struct RealDataAppSessionTests {
     await session.transactions.load()
     let listTime = clock.now - start
     #expect(session.transactions.errorMessage == nil)
+    print("Real transactions (default filters): \(session.transactions.content.totals.count) rows in \(listTime)")
+
+    // The exports end on a fixed day, so rows are asserted over all dates, not the last 30 days.
+    session.transactions.filters.dateRange = TransactionFilters.allDates
+    start = clock.now
+    await session.transactions.reload()
+    let allTime = clock.now - start
+    #expect(session.transactions.errorMessage == nil)
     let totals = session.transactions.content.totals
-    print("Real transactions (default last 30 days): \(totals.count) rows, \(session.transactions.content.days.count) days, unconverted buckets \(totals.unconverted), in \(listTime)")
+    print("Real transactions (all dates): \(totals.count) rows, \(session.transactions.content.days.count) days, unconverted buckets \(totals.unconverted), in \(allTime)")
     #expect(totals.count > 0)
 
     for (name, load, phase) in [
