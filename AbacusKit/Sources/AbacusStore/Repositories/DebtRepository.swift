@@ -20,12 +20,16 @@ public struct SQLiteDebtRepository: DebtRepository {
   }
 
   /// The book inside the caller's database transaction: debts, links, linked accounts, every
-  /// transaction touching them (with attached records) and the manual records.
+  /// transaction touching them (with attached records), the manual records and the connections.
   static func book(_ db: Database) throws -> DebtBook {
     let debts = try Debt.order { ($0.personName, $0.id) }.fetchAll(db)
     let links = try DebtAccountLink.order { ($0.createdAt, $0.accountID) }.fetchAll(db)
     let records = try DebtRecord.order { ($0.day, $0.createdAt, $0.id) }.fetchAll(db)
-    guard !links.isEmpty else { return DebtBook(debts: debts, records: records) }
+    let settlements = try DebtSettlement.order { ($0.createdAt, $0.id) }.fetchAll(db)
+    let settlementLines = settlements.isEmpty ? [] : try DebtSettlementLine.order { $0.id }.fetchAll(db)
+    guard !links.isEmpty else {
+      return DebtBook(debts: debts, records: records, settlements: settlements, settlementLines: settlementLines)
+    }
     let ids = links.map(\.accountID)
     var accounts: [Account] = []
     var txns: [Txn] = []
@@ -50,7 +54,8 @@ public struct SQLiteDebtRepository: DebtRepository {
     }
     return DebtBook(
       debts: debts, links: links, accounts: accounts,
-      txns: txns.map { TxnWithLines(txn: $0, lines: lines[$0.id] ?? []) }, records: records)
+      txns: txns.map { TxnWithLines(txn: $0, lines: lines[$0.id] ?? []) }, records: records,
+      settlements: settlements, settlementLines: settlementLines)
   }
 
   // MARK: Debts
@@ -69,7 +74,7 @@ public struct SQLiteDebtRepository: DebtRepository {
   public func delete(_ id: Debt.ID) async throws {
     try await database.write { db in
       guard try Debt.find(id).fetchCount(db) > 0 else { throw RepositoryError.notFound }
-      // Records and links cascade from the debt; accounts and their transactions stay.
+      // Records, links and connections cascade from the debt; accounts and their transactions stay.
       try Debt.find(id).delete().execute(db)
     }
   }
@@ -101,7 +106,10 @@ public struct SQLiteDebtRepository: DebtRepository {
   // MARK: Linked accounts (R-DEBT-17)
 
   public func link(_ accountID: Account.ID, to debtID: Debt.ID, role: DebtAccountRole) async throws {
-    try await database.write { db in try Self.link(accountID, to: debtID, role: role, db) }
+    try await database.write { db in
+      try Self.link(accountID, to: debtID, role: role, db)
+      try DebtSettlements.repair(db)
+    }
   }
 
   static func link(_ accountID: Account.ID, to debtID: Debt.ID, role: DebtAccountRole, _ db: Database) throws {
@@ -119,7 +127,10 @@ public struct SQLiteDebtRepository: DebtRepository {
   }
 
   public func unlink(_ accountID: Account.ID) async throws {
-    try await database.write { db in try DebtAccountLink.find(accountID).delete().execute(db) }
+    try await database.write { db in
+      try DebtAccountLink.find(accountID).delete().execute(db)
+      try DebtSettlements.repair(db)
+    }
   }
 
   @discardableResult

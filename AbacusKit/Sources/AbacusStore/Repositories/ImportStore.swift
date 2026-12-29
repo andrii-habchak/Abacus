@@ -206,6 +206,7 @@ public struct SQLiteImportStore: ImportStore {
       }
       // R-DEBT-17: a debt-kind account an import created (Saldo LIABILITIES) gets its debt.
       if convertsDebtAccounts { try DebtConversion.convertDebtAccounts(db, calendar: calendar) }
+      try DebtSettlements.repair(db)
     }
   }
 
@@ -318,6 +319,8 @@ public struct SQLiteImportStore: ImportStore {
         try ImportMapping.where { $0.targetID.in(removed) }.delete().execute(db)
       }
       try ImportBatch.find(batchID).update { $0.isUndone = true }.execute(db)
+      // R-DEBT-27: last, when the transactions the batch changed are back as they were.
+      try DebtSettlements.repair(db)
     }
   }
 

@@ -84,6 +84,7 @@ public struct SQLiteReconcileRepository: ReconcileRepository {
           isBalanceCorrection: true, isCleared: true)
         try Txn.insert { correction }.execute(db)
       }
+      try DebtSettlements.repair(db)
       let record = Reconciliation(
         accountID: f.accountID, statementDay: f.statementDay.string, closingMinor: f.closingMinor,
         correctionMinor: f.correctionMinor, finishedAt: finishedAt)
